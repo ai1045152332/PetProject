@@ -389,7 +389,7 @@ body {
 }
 
 /* 已自定义：右上角一个强调色小圆点 */
-.sprite-tile.custom::after {
+.sprite-tile.is-custom::after {
   content: '';
   position: absolute;
   top: 7px;

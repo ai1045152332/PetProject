@@ -79,9 +79,9 @@ function check(name, condition) {
     labels.join('|') === '抚摸 🐾|Todo 清单 📝|今日热点新闻 📰|查看天气 ☀️|设置…|关闭 ❌');
   check('新闻在天气前（与 mac 版 ContextMenuPrefs.items 顺序对齐）',
     labels.indexOf('今日热点新闻 📰') < labels.indexOf('查看天气 ☀️'));
-  check('不含显隐/检查更新（入口在菜单栏托盘，Windows 由 trayFallback 补）', [
+  check('不含显隐（入口在菜单栏托盘，Windows 由 trayFallback 补）', [
     '隐藏宠物', '显示宠物',
-  ].every((l) => !labels.includes(l)) && !labels.some((l) => l.startsWith('检查更新')));
+  ].every((l) => !labels.includes(l)));
   check('「设置…」排在「关闭 ❌」之前', labels.indexOf('设置…') < labels.indexOf('关闭 ❌'));
   check('未传 hide 回调时不出「躲起来」（能力未接线就不展示）', !labels.includes('躲起来 👀'));
   check('本版不含未移植能力（喂猫条/背单词/股票）', [
@@ -171,23 +171,21 @@ function check(name, condition) {
 
 // ── Windows 兜底（trayFallback）：托盘被 Win11 折进溢出面板时，右键菜单补上托盘入口 ──
 {
-  let toggled = 0, settings = 0, checked = 0;
+  let toggled = 0, settings = 0;
   const template = buildTemplate({
     pet: () => {}, quit: () => {},
     trayFallback: true,
     isPetVisible: () => true,
     togglePet: () => { toggled += 1; },
     openSettings: () => { settings += 1; },
-    checkUpdate: () => { checked += 1; },
   });
   const labels = template.map((t) => t.label).filter(Boolean);
-  check('Windows 兜底含显隐/设置/检查更新',
-    labels.includes('隐藏宠物') && labels.includes('设置…') && labels.some((l) => l.startsWith('检查更新')));
+  check('Windows 兜底含显隐/设置',
+    labels.includes('隐藏宠物') && labels.includes('设置…') && !labels.some((l) => l.startsWith('检查更新')));
   check('Windows 兜底仍以「关闭 ❌」收尾', labels[labels.length - 1] === '关闭 ❌');
   template.find((t) => t.label === '隐藏宠物').click();
   template.find((t) => t.label === '设置…').click();
-  template.find((t) => t.label.startsWith('检查更新')).click();
-  check('Windows 兜底各项点击接通对应回调', toggled === 1 && settings === 1 && checked === 1);
+  check('Windows 兜底各项点击接通对应回调', toggled === 1 && settings === 1);
 
   // 宠物隐藏时文案翻为「显示宠物」
   const hiddenLabels = buildTemplate({ trayFallback: true, isPetVisible: () => false }).map((t) => t.label);

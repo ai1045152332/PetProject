@@ -9,7 +9,7 @@ macOS 原生版（`DesktopPetForMacApp`）的跨平台重写，目标同时覆�
 |------|------|------|
 | P0 | 透明、置顶、无边框悬浮窗 + focus 帧循环 | ✅ 当前 |
 | P0+ | 心跳上报（`/api/heartbeat`，1 分钟一次，与 mac 版同上报体） | ✅ |
-| P0+ | 自动更新（检查 / 下载 / sha256 + Ed25519 校验 / 安装）+ 托盘手动检查 | ✅ |
+| P0+ | 自动更新（检查 / 下载 / sha256 + Ed25519 校验 / 安装） | ❌ 已下线：改为官网下载覆盖安装 |
 | P0+ | 设置面板（喝水提醒间隔：预设 15/30/45/60 + 自定义 1～120 分钟） | ✅ |
 | P1 | 精灵图动画 + 完整状态机 | ⏳ |
 | P2 | 拖拽 / 点击 / 托盘 | 🔄 拖拽（手动搬窗）✅、托盘 ✅；左键点击互动待做 |
@@ -50,9 +50,8 @@ npm start
 ```
 
 - 产物：`dist/DesktopPet-<版本>-arm64.dmg`、`dist/DesktopPet-<版本>-x64.dmg`（以及各自的 `-mac.zip`）
-- 发布时 manifest 用 `macFiles: { arm64: {...}, x64: {...} }` 分别记录；官网按访客 CPU 自动选，客户端按 `process.arch` 取
-- 老 manifest 没有 `macFiles` 时，客户端回落到单文件 `macFile`
-- 发布走通道 F：`../skills/cute-pet-deploy/scripts/deploy-mac-electron.sh`（自动双架构打包 → 签名 → 合并写 `macFiles` → 上传 → 回读校验；默认不动 Swift 通道，`--takeover` 才接管）
+- 发布时 manifest 用 `macFiles: { arm64: {...}, x64: {...} }` 分别记录；官网按访客系统与 CPU 架构自动选对应安装包
+- 发布走通道 F：`../skills/cute-pet-deploy/scripts/deploy-mac-electron.sh`（自动双架构打包 → 签名 → 合并写 `macFiles` → 上传 → 回读校验；只发 arm64 / x64，不发 universal，不动 Swift 通道）
 
 手工跑 `npm run dist:mac` 时要带真实图标路径，否则 dmg 阶段会报
 `xattr.Set … .VolumeIcon.icns … no such file or directory`（`packaging/icon.icns` 是软链，electron-builder 不跟随）：
@@ -147,7 +146,7 @@ DesktopPetElectron/
 │   ├── main/
 │   │   ├── index.js            # 主进程入口 + 应用生命周期 + 各服务接线
 │   │   ├── pet-window.js       # 透明置顶悬浮窗
-│   │   ├── tray.js             # 托盘菜单（显隐 / 设置 / 检查更新 / 退出）+ 状态提示
+│   │   ├── tray.js             # 托盘菜单（显隐 / 设置 / 退出）+ 状态提示
 │   │   ├── pet-context-menu.js # 宠物右键菜单（P3：抚摸 / 新闻 / 天气 / Todo / 躲起来 / 设置 / 关闭）
 │   │   ├── card-window.js      # 无边框透明卡片窗工厂（新闻 / 天气结果卡共用，单例复用）
 │   │   ├── news-service.js     # 热点新闻抓取：头条主源 + 百度热搜兜底（对标 NewsFetcher.swift）
@@ -158,7 +157,6 @@ DesktopPetElectron/
 │   │   ├── crypto-envelope.js  # 载荷混合加密：AES-256-GCM + RSA-OAEP（对标 PayloadCrypto.swift / 服务端 HybridEnvelope）
 │   │   ├── weather-reminder.js # 每日天气提醒调度：睡眠补偿 + 权限守卫（对标 WeatherReminderService.swift）
 │   │   ├── heartbeat.js        # 心跳上报（1 分钟一次，移植自 mac 版 HeartbeatService）
-│   │   ├── update-service.js   # 自动更新：检查 / 下载 / sha256 + Ed25519 校验 / 安装
 │   │   ├── app-info.js         # 版本号、设备 ID（IOPlatformUUID / MachineGuid）、宠物名
 │   │   ├── config-store.js     # 配置持久化（userData/pet-config.json）
 │   │   ├── reminder-scheduler.js
@@ -171,7 +169,7 @@ DesktopPetElectron/
 │       ├── reminder.*        # 喝水提醒窗（html/css/js）
 │       └── settings.*        # 设置面板（html/css/js + preload）
 ├── tests/
-│   ├── update-heartbeat.test.js # 版本比较 / 平台选包 / 验签 / 心跳上报体断言（node 直接跑）
+│   ├── update-heartbeat.test.js # 心跳上报体断言（node 直接跑）
 │   ├── settings-panel.test.js   # 间隔区间校验 / 持久化 / 改完重启计时 / 脏数据回落
 │   ├── on-top-guard.test.js     # 置顶守护：失焦补位 / 定时兜底 / 让出层级 / stop 生效
 │   └── tray-interaction.test.js # 托盘：Windows 左键切换右键菜单、mac 弹菜单、文案与 tooltip 跟随状态
@@ -216,7 +214,7 @@ DesktopPetElectron/
 | 一级菜单 | 本版状态 | 内容 |
 |----------|----------|------|
 | 🐱 宠物信息 | 可用 | 形象网格 5 格（专注/休闲/睡觉/抚摸点击即时切帧 + 躲藏只读展示）✅、每格可「直接上传」自定义小猫图（存本机，更新不丢）✅、「AI 生成所有状态图片」✅（需服务端激活码，一张照片逐状态各生成一张、整批扣 1 次配额，面板显示剩余次数）✅、「查看历史图片」窗 ✅（本机图与失败记录列表，应用/删除/重试）、宠物名称 ✅、宠物号展示 ✅ |
-| ⚙️ 通用设置 | 部分可用 | 开机自启 ✅、宠物大小 0.5x～2.0x ✅、版本号 + 检查更新 ✅、权限校验码解锁 ✅ |
+| ⚙️ 通用设置 | 部分可用 | 开机自启 ✅、宠物大小 0.5x～2.0x ✅、版本号 ✅、权限校验码解锁 ✅ |
 | 🔔 提醒设置 | 可用 | 分两类：**① 弹窗提醒**——喝水（预设 15/30/45/60 + 自定义 1～120 + 测试提醒）/ 天气（需解锁，含时间/城市/预览）；**② 消息提醒**——主动搭话（开关 + 15/30/60 间隔 + 搭话内容可勾选：热点新闻 / 今日 Todo / 关心问候） |
 | 🖱️ 菜单设置 | 可用 | 勾选宠物右键菜单要展示的功能项（抚摸 / Todo / 躲起来 / 新闻 / 天气），写盘即生效，下次弹菜单就应用 |
 | 👫 好友消息 | 可用 | 宠物号展示 + 复制 ✅、按宠物号发好友申请 ✅、待处理申请同意/拒绝 ✅、好友列表（聊天 / 删除）✅、会话聊天窗 ✅；新申请与新留言由心跳下发自动弹卡 |
@@ -297,7 +295,6 @@ macOS 上老用户从 Swift 版换成 Electron 版时，`src/main/swift-migratio
 
 | kind | 行为 | 必填 |
 | --- | --- | --- |
-| `update` | 触发一次「用户主动」更新检查（同托盘「检查更新」） | — |
 | `text` | 弹文字卡（可设 `durationMs` 自动关，0 = 手动关） | `text` |
 | `video` | 弹视频窗，播完自动关 | `url` |
 
@@ -324,25 +321,13 @@ curl -X POST http://服务器/api/admin/push/delete -H 'Content-Type: applicatio
 - 客户端按 `id` 再去重一次（`executedPushIds` 留最近 100 个），避免「收到但没执行完」时重复弹卡。
 - 测试钩子：`PET_TEST_BADGE=3 PET_TEST_BADGE_SHOT=/tmp/b.png`（验证红点）、`PET_TEST_PUSH_SHOT=/tmp/p.png`（验证推送卡）。
 
-## 自动更新 / 检查更新
+## 升级方式
 
-`src/main/update-service.js` 移植 mac 版 `UpdateService`，服务端契约不变（`GET /api/app/latest` + `GET /download/<文件名>`）。
-
-| 时机 | 行为 |
-|------|------|
-| 启动 30 秒后 | 清理历史更新残留 + 首次检查（失败静默） |
-| 每 24 小时 | 自动检查（失败静默，无更新静默） |
-| 托盘「检查更新」 | 用户主动检查，无更新 / 失败也会提示 |
-
-流程：检查版本 → 有新版本弹「立即更新 / 稍后」→ 流式下载到 `userData/updates/` → 校验 sha256 → Ed25519 验签（签名对象为 sha256 十六进制串，与 mac 版同一把发布公钥）→ 按平台安装：
-
-- **Windows**：`.exe` 用 NSIS 静默安装（`/S`）后自动退出并拉起新版本；`.msi` 走 `msiexec /i /qb`。
-- **macOS**：`.dmg` 打开让用户拖进「应用程序」（不做静默换包）。
-- **其他**（如 zip）：打开文件所在目录，提示手动安装。
+**Electron 版不含内置自动更新**（`update-service` 已移除）：新版本发布后，用户到官网下载页获取对应平台/架构的安装包覆盖安装即可。激活码的定时复核仍在（启动 30 秒后首查、之后每 24 小时一次，服务端判定失效才收回并弹原生提醒）。
 
 ### 跨平台发布字段（服务端 `latest.json`）
 
-Electron 版**只认带平台前缀的字段**，避免把 mac 原生 Swift 版的 zip/dmg 当成自己的安装包：
+Electron 版的包写在**带平台前缀的字段**里，官网下载页据此按访客系统与 CPU 架构挑包，与 mac 原生 Swift 版的 zip/dmg 互不干扰：
 
 | 字段 | 用途 |
 |------|------|
@@ -350,9 +335,9 @@ Electron 版**只认带平台前缀的字段**，避免把 mac 原生 Swift 版�
 | `winVersion` / `winFile` / `winSHA256` / `winSignature` / `winNotes` | Electron 版 Windows 通道（exe/msi） |
 | `macVersion` / `macFile` / `macSHA256` / `macSignature` / `macNotes` | Electron 版 macOS 通道（dmg/zip） |
 
-平台字段缺失时客户端提示「服务端还没有发布该平台安装包」，不会回落到 `version`/`file`。服务端 `model.Release` 已同步支持这些字段（`omitempty`，旧客户端无感），**需要先部署新版 PetServer 再发 Electron 包**。
+平台字段缺失时官网对应按钮不展示，不会回落到 `version`/`file`。服务端 `model.Release` 已同步支持这些字段（`omitempty`，旧客户端无感），**需要先部署新版 PetServer 再发 Electron 包**。
 
-> 版本号格式：Electron 版自身版本形如 `v0.0.1`（取自 `package.json` 的 `version` 加 `v` 前缀），与 mac 原生版同一形式。`winVersion`/`macVersion` 必须写成同样的 `v` 前缀形式，并与包内 `package.json` 的 `version` 对应，否则会出现「装完还提示同一版本」的循环。比较时会自动剥掉 `v`/`electron` 前缀（`electron` 是早期包的历史前缀），两种前缀视为同一版本序列。
+> 版本号格式：Electron 版自身版本形如 `v0.0.1`（取自 `package.json` 的 `version` 加 `v` 前缀），与 mac 原生版同一形式。`winVersion`/`macVersion` 必须写成同样的 `v` 前缀形式，并与包内 `package.json` 的 `version` 对应，避免版本对不上。早期包用过 `electron` 前缀，与 `v` 前缀视为同一版本序列。
 
 发布 Windows 包（与 mac 版同一把私钥 `~/.cute-pet-release/ed25519_private.pem`）。
 
@@ -360,7 +345,7 @@ Electron 版**只认带平台前缀的字段**，避免把 mac 原生 Swift 版�
 
 ```bash
 ../skills/cute-pet-deploy/scripts/build-win-local.sh   # 只本地打包，自己试
-../skills/cute-pet-deploy/scripts/deploy-win.sh        # 发线上（官网可下载 + 客户端自动更新）
+../skills/cute-pet-deploy/scripts/deploy-win.sh        # 发线上（官网可下载）
 ```
 
 以下是手工等价做法，仅供理解流程（**手动改 latest.json 时必须合并，不能整体覆盖**，否则会挤掉 mac 原生版的更新通道）：
@@ -388,7 +373,7 @@ SIG=$(openssl pkeyutl -sign -rawin -inkey ~/.cute-pet-release/ed25519_private.pe
 | 设置… | 打开设置面板（与托盘「设置」同一入口，任何权限下都可点） | `settingsAction` |
 | 关闭 ❌ | 退出应用 | `quitAction` |
 
-菜单分**三栏**（栏间留分隔线）：其他功能（抚摸 / Todo / 躲起来 / 新闻 / 天气）｜设置…｜关闭。与 Swift 版一致，右键宠物即可打开「设置…」；显隐、检查更新仍只在菜单栏托盘（Windows 托盘图标会被 Win11 折进通知区，因此额外走 trayFallback 补到「其他功能」栏末尾）。
+菜单分**三栏**（栏间留分隔线）：其他功能（抚摸 / Todo / 躲起来 / 新闻 / 天气）｜设置…｜关闭。与 Swift 版一致，右键宠物即可打开「设置…」；显隐仍只在菜单栏托盘（Windows 托盘图标会被 Win11 折进通知区，因此额外走 trayFallback 补到「其他功能」栏末尾）。
 
 未实现的项（喂猫条 🍡、背单词 📚、苦练基本功 🧩、股票 📈、菜单设置过滤）依赖 P5 剩余服务与菜单设置模块，就绪后逐步补齐。基础权限下新闻/天气菜单项置灰并尾部加「解锁更多功能 🔓」引导（对标 Swift fullOnly），入口层另有兜底：即使被其它路径调到也会转到设置面板权限区，不直接碰付费接口。
 

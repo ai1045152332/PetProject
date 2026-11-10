@@ -126,35 +126,24 @@ PET_TEST_REMINDER=1 npm start
 
 ## 宠物右键菜单（P3）
 
-右键小猫弹原生菜单，分**三栏**：其他功能（**抚摸 🐾（切 pet 帧，一次性动画）/ 今日热点新闻 📰 / 查看天气 ☀️ / Todo 清单 📝 / 躲起来 👀（贴屏幕侧边探头）**）｜**设置…**｜**关闭 ❌**，代码在 `src/main/pet-context-menu.js`。同 Swift 版，右键宠物可直接进设置；显隐、检查更新只在菜单栏托盘（Windows 走 trayFallback 兜底补上）。未传 `hide` 回调时菜单里不会出现「躲起来」。
+右键小猫弹原生菜单，分**三栏**：其他功能（**抚摸 🐾（切 pet 帧，一次性动画）/ 今日热点新闻 📰 / 查看天气 ☀️ / Todo 清单 📝 / 躲起来 👀（贴屏幕侧边探头）**）｜**设置…**｜**关闭 ❌**，代码在 `src/main/pet-context-menu.js`。同 Swift 版，右键宠物可直接进设置；显隐只在菜单栏托盘（Windows 走 trayFallback 兜底补上）。未传 `hide` 回调时菜单里不会出现「躲起来」。
 
 - 触发链路：渲染层 `pet.js` 监听 `contextmenu` → IPC `pet:context-menu` → 主进程弹原生菜单。**不能再用 `-webkit-app-region: drag`**——drag 区会在原生层吞掉真实鼠标事件（含右键），页面收不到任何事件；拖拽改为主进程手动搬窗（`createDragController` + `pet:drag-start/move/end`）。⚠️ `webContents.sendInputEvent` 注入的模拟事件会绕过 drag 区直达渲染层，用它验证右键会得到**假阳性**，必须用真实鼠标（CGEvent）确认。
 - 日志：`[context-menu] 右键宠物窗，弹原生菜单`；抚摸是一次性动画（一圈 + hold 1.5s 自动回弹，对标 Swift playOneShot），日志形如 `[settings] petState -> pet` 紧跟 `[settings] petState -> focus`。
 - 测试钩子：`PET_TEST_CONTEXT_MENU=1 npm start` 2.5s 自动弹菜单验证。拖窗单测：`tests/pet-drag.test.js`。
 - 喂猫条、背单词、股票等仍依赖 P4/P5，尚未移植。
 
-## 验证心跳与自动更新
+## 验证心跳
 
 心跳默认启动即报一次、之后每 60s 一次，日志为 `[heartbeat] 已启动，间隔 60s → http://…/api/heartbeat`；首报成功打 `[heartbeat] 上报成功（累计 1 次）`（之后每次成功静默，「失败→恢复」再记一条），宠物号首次分配时额外打 `[heartbeat] 宠物号已分配: #N`。断网时同一条失败原因只记一次。
 
-想看每次收发细节：`HEARTBEAT_DEBUG=1 npm start`，会打出 `[heartbeat] → POST v=electron0.0.1 device=… state=…` 与 `[heartbeat] ← 200 137ms`。
+想看每次收发细节：`HEARTBEAT_DEBUG=1 npm start`，会打出 `[heartbeat] → POST v=v0.0.1 device=… state=…` 与 `[heartbeat] ← 200 137ms`。
 
 不想看日志也行：设置面板「通用设置 → 心跳上报」直接显示 `正常 / 失败` 和「最近一次 N 秒前」，面板开着时每 5s 刷新。
 
-检查更新正常是「启动 30s 后首检 + 每 24h 一次」，测试用：
+**Electron 版已移除内置自动更新**：新版本发布后，引导用户到官网下载页获取对应平台/架构的安装包覆盖安装（官网按访客系统与 CPU 自动分流）。客户端自身版本形如 `v0.0.1`（早期包为 `electron0.0.1`，同一版本序列），仍保留激活码定时复核（启动 30s 后首查 + 每 24h 一次，收回时弹原生提醒并置灰高级功能）。
 
-```bash
-PET_TEST_UPDATE=1 npm start      # 启动 3 秒后立即走一遍检查更新（跳过 30s 等待）
-```
-
-也可点菜单栏托盘 →「检查更新（当前 electron0.0.1）」手动触发（无更新/失败都会弹提示，自动检查则静默）。
-
-判定要点（字段契约见 [release.md](release.md) §manifest 契约）：
-- 提示「服务端还没有发布 XX 版安装包」= `latest.json` 缺该平台的 `win*` / `mac*` 字段，**属预期**，不是客户端 bug。
-- 客户端自身版本形如 `electron0.0.1`，只认带 `electron` 前缀的同平台字段；**不会**拿 mac 原生版的 `version/file` 更新自己。
-- 下载走 `GET /download/<文件名>`，落盘在 `userData/updates/`，先比 sha256 再验 Ed25519 签名，任一不过就删包并提示失败。
-
-快速回归（不启 GUI）：`npm test`（update-heartbeat 32 项 + settings-panel 若干项，均 mock 掉 electron）。
+快速回归（不启 GUI）：`npm test`（update-heartbeat 心跳断言 + settings-panel 若干项，均 mock 掉 electron）。
 
 ## 本地打包（不是发布）
 

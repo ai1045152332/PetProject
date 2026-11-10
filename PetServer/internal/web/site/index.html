@@ -203,11 +203,11 @@
       <div class="cta-row">
         <a class="btn-dl" href="#" data-download>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          下载 macOS 版
+          <span id="macBtnLabel">下载 macOS 版</span>
         </a>
         <a class="btn-dl secondary" href="#" data-download-win data-win hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          下载 Windows 版
+          <span id="winBtnLabel">下载 Windows 版</span>
         </a>
         <a class="btn-ghost" href="#features">了解更多 ↓</a>
       </div>
@@ -307,7 +307,7 @@
       <div class="step"><div class="num">3</div><h3>打开宠物</h3><p>到「启动台」或「应用程序」里双击 <code>cute pet</code>。若提示「无法验证开发者」，右键点图标 → 选「打开」即可。</p></div>
     </div>
     <p class="win-tip" data-win hidden style="margin-top:26px;color:var(--muted);font-size:15px;line-height:1.8;">
-      🪟 <strong>Windows 用户</strong>：点上方「下载 Windows 版」得到一个 <code>desktop-pet-win-*-setup.exe</code>，双击安装即可（需 Windows 10/11 x64）。安装版内置自动更新，新版本会自动提示升级；未签名的安装包首次启动可能弹 SmartScreen 提醒，选「更多信息 → 仍要运行」即可。
+      🪟 <strong>Windows 用户</strong>：点上方「下载 Windows 版」得到一个 <code>desktop-pet-win-*-setup.exe</code>，双击安装即可（需 Windows 10/11 x64）。升级时回到本页下载最新安装包覆盖安装即可；未签名的安装包首次启动可能弹 SmartScreen 提醒，选「更多信息 → 仍要运行」即可。
     </p>
   </section>
 
@@ -340,8 +340,11 @@
     // 兜底：接口不可用时，指向已发布的最新稳定版直链（没有 dmg 时退化为 zip）
     var FALLBACK = { version: "v1.0.031", file: "cute-pet-v1.0.031.dmg", size: 4346271 };
 
-    // ── 按 CPU 架构分流（macFiles.arm64 / macFiles.x64）──
-    // 默认 arm64；Chrome/Edge 可用 User-Agent Client Hints 探测到 Intel，探测不到时用户可点链接手动切换。
+    // ── 识别访客系统：Windows / macOS（按 CPU 架构分流 macFiles.arm64 / macFiles.x64）──
+    var IS_WINDOWS = /Windows/i.test(navigator.userAgent);
+    var IS_MAC = !IS_WINDOWS && /Macintosh|Mac OS X/i.test(navigator.userAgent);
+    // 默认 arm64；Chrome/Edge 可用 User-Agent Client Hints 探测到 Intel，Safari/Firefox 走 WebGL 渲染器识别，
+    // 都探测不到时用户可点链接手动切换。
     var MAC_ARCH = localStorage.getItem('macArchChoice') || 'arm64';
     var ARCH_NAMES = { arm64: 'Apple Silicon 版', x64: 'Intel 版' };
     var LAST_INFO = null;
@@ -354,16 +357,30 @@
 
     (function detectArch() {
       if (localStorage.getItem('macArchChoice')) return;      // 用户手动选过就以用户为准
+      if (!IS_MAC) return;                                  // 非 Mac 不需要架构识别
       var uaData = navigator.userAgentData;
-      if (!uaData || !uaData.getHighEntropyValues) return;    // Safari 等拿不到，保持默认
-      uaData.getHighEntropyValues(['architecture']).then(function (v) {
-        if (v && v.architecture === 'x86') applyArchChoice('x64', false);
-      }).catch(function () {});
+      if (uaData && uaData.getHighEntropyValues) {
+        uaData.getHighEntropyValues(['architecture']).then(function (v) {
+          if (v && v.architecture === 'x86') applyArchChoice('x64', false);
+          else if (v && v.architecture === 'arm') applyArchChoice('arm64', false);
+        }).catch(function () {});
+        return;
+      }
+      // Safari / Firefox：UA 冻结为 Intel，改用 WebGL 渲染器识别（Apple Silicon 报 "Apple GPU"）
+      try {
+        var canvas = document.createElement('canvas');
+        var gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+        var ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+        var renderer = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+        if (/Apple/i.test(renderer)) applyArchChoice('arm64', false);
+        else if (/Intel|AMD|Radeon|NVIDIA/i.test(renderer)) applyArchChoice('x64', false);
+      } catch (e) { /* 拿不到就保持默认 arm64 */ }
     })();
 
     function renderArchSwitch() {
       var el = document.getElementById('archSwitch');
       if (!el) return;
+      if (IS_WINDOWS) { el.style.display = 'none'; return; } // Windows 访客不关心 Mac 架构
       var files = LAST_INFO && LAST_INFO.macFiles;
       if (!files || (!files.arm64 && !files.x64)) { el.style.display = 'none'; return; }
       el.style.display = '';
@@ -403,6 +420,11 @@
         a.setAttribute("href", url);
         a.setAttribute("download", file);
       });
+      // 主按钮文案带上识别到的架构，让「给你的是对应安装包」可见（非 Mac 访客不标架构）
+      var macBtnLabel = document.getElementById("macBtnLabel");
+      if (macBtnLabel) macBtnLabel.textContent = IS_MAC
+        ? "下载 macOS 版（" + ARCH_NAMES[MAC_ARCH].replace(" 版", "") + "）"
+        : "下载 macOS 版";
       var label = document.getElementById("verLabel");
       if (label) label.textContent = "最新版本 " + info.version;
       var sizeLabel = document.getElementById("sizeLabel");
@@ -425,6 +447,22 @@
         if (winMeta) {
           var wv = String(info.winVersion || "").replace(/^(electron|v)/i, "");
           winMeta.textContent = "Windows 版 " + wv + (info.winSize ? " · " + fmtSize(info.winSize) : "");
+        }
+        // Windows 访客：所有主下载入口直接给 exe，Windows 按钮升主、macOS 按钮降为次
+        if (IS_WINDOWS) {
+          document.querySelectorAll("[data-download]").forEach(function (a) {
+            a.setAttribute("href", winURL);
+            a.setAttribute("download", info.winFile);
+          });
+          document.querySelectorAll(".cta-row .btn-dl").forEach(function (a) {
+            var isWin = a.hasAttribute("data-download-win");
+            a.classList.toggle("secondary", !isWin);
+          });
+          // 版本号 / 体积元信息也换成 Windows 通道的，不和 macOS 包混着显示
+          var wvText = String(info.winVersion || "").replace(/^(electron|v)/i, "");
+          if (label && info.winVersion) label.textContent = "最新版本 " + wvText;
+          if (sizeLabel && info.winSize) sizeLabel.textContent = fmtSize(info.winSize);
+          if (verBtn && info.winVersion) verBtn.textContent = wvText;
         }
       } else {
         winNodes.forEach(function (n) { n.setAttribute("hidden", ""); });

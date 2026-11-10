@@ -502,19 +502,21 @@ function localImages() {
     }
     const base = name.slice(0, -LOCAL_IMG_EXT.length);
     if (name.startsWith('cloud-')) {
-      if (!validID(base)) continue;
-      const selectedStates = allPetStateIds().filter((s) => cloud[s] === base);
-      let boundState = ownership[base];
+      // base 还带着 cloud- 前缀，清单 / 归属 / key 全部用裸 ID 才能与写入侧对上
+      const id = base.slice('cloud-'.length);
+      if (!validID(id)) continue;
+      const selectedStates = allPetStateIds().filter((s) => cloud[s] === id);
+      let boundState = ownership[id];
       if (!isValidPetState(boundState)) boundState = null;
       // 老版本没记生成状态：唯一被一个状态选中才是可靠线索，回填一次后永久归类
       if (!boundState && selectedStates.length === 1) {
         boundState = selectedStates[0];
-        backfilled.push({ id: base, state: boundState });
+        backfilled.push({ id, state: boundState });
       }
       items.push({
-        key: cloudKey(base),
+        key: cloudKey(id),
         isDirect: false,
-        id: base,
+        id,
         file,
         modifiedMs: stat.mtimeMs,
         size: stat.size,
@@ -523,7 +525,8 @@ function localImages() {
         selectedStates,
       });
     } else if (name.startsWith('local-')) {
-      const state = base;
+      // 同上：剥掉 local- 前缀才是状态 id，否则 isValidPetState 永远不过、直传图全被丢掉
+      const state = base.slice('local-'.length);
       if (!isValidPetState(state)) continue;
       items.push({
         key: directKey(state),

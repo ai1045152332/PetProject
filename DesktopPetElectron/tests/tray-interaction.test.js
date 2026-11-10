@@ -122,7 +122,6 @@ function check(name, condition) {
   const tray = trayModule.createTray({
     togglePet: () => { toggled += 1; },
     openSettings: () => {},
-    checkUpdate: () => {},
     quit: () => {},
     version: '0.0.1',
     isPetVisible: () => petVisible,
@@ -158,8 +157,8 @@ function check(name, condition) {
   trayModule.setTrayStatus();
   check('tooltip 标注已隐藏', tray.tooltips[tray.tooltips.length - 1].includes('已隐藏'));
 
-  trayModule.setTrayStatus('正在检查更新…');
-  check('进度文案覆盖默认 tooltip', tray.tooltips[tray.tooltips.length - 1] === '正在检查更新…');
+  trayModule.setTrayStatus('正在同步…');
+  check('进度文案覆盖默认 tooltip', tray.tooltips[tray.tooltips.length - 1] === '正在同步…');
 
   // Win11 托盘图标常被折进通知区溢出面板 → 首启弹一次引导气泡（未注入 shouldShowTrayHint 时默认该弹）
   check('Windows 首启弹一次托盘引导气泡', tray.balloons.length === 1);

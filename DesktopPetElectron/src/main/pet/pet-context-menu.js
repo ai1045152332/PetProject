@@ -3,7 +3,7 @@
 // 本版收录能力已就绪的项：抚摸 🐾（切 pet 帧）/ 今日热点新闻 📰 / 查看天气 ☀️ / Todo 清单 📝 /
 // 躲起来 👀（贴屏幕侧边探头）/ 设置…（打开设置面板）/ 关闭 ❌。
 // 菜单分三栏：其他功能 ｜ 设置 ｜ 关闭（栏间用分隔线隔开）。
-// 与 Swift 版一致：右键宠物可直接进设置；显隐、检查更新仍只在菜单栏托盘
+// 与 Swift 版一致：右键宠物可直接进设置；显隐仍只在菜单栏托盘
 // （Windows 走 trayFallback 额外补上这两项）。
 // 喂猫条、背单词、股票等仍依赖未移植的服务（P4/P5），后续再加。
 'use strict';
@@ -13,7 +13,7 @@ const { Menu } = require('electron');
 /** 构建菜单模板（纯数据，便于 node 直跑测试断言）
  * 菜单分三栏（栏间分隔线）：其他功能 / 设置 / 关闭。
  * d.openSettings 存在时「设置」栏出「设置…」项（mac/Windows 都在宠物右键菜单里，方便不进托盘也能改配置）。
- * d.trayFallback=true（仅 Windows 传）时在「其他功能」栏补上显隐/检查更新两个托盘入口：
+ * d.trayFallback=true（仅 Windows 传）时在「其他功能」栏补上显隐托盘入口：
  * Win11 会把托盘图标默认折进通知区溢出面板，而宠物窗 skipTaskbar 不占任务栏，
  * 用户一旦找不到托盘就没有任何控制入口，故在始终可见的宠物右键菜单上兜底。
  * d.menuVisible(key) 返回 false 时该项不进菜单（对齐 mac 版 ContextMenuPrefs 勾选；未传时全部展示），
@@ -38,7 +38,6 @@ function buildTemplate(d = {}) {
   if (d.trayFallback) {
     const visible = d.isPetVisible ? Boolean(d.isPetVisible()) : true;
     features.push({ label: visible ? '隐藏宠物' : '显示宠物', click: () => d.togglePet && d.togglePet() });
-    features.push({ label: `检查更新${d.version ? `（当前 ${d.version}）` : ''}`, click: () => d.checkUpdate && d.checkUpdate() });
   }
   // 第 2 栏：设置（两个平台都在这里开设置面板；解锁引导同属设置入口，排在设置…之后）
   const settings = [];

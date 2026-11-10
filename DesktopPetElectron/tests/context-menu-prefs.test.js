@@ -92,8 +92,8 @@ check('title 未知 key 原样返回', prefs.title('nope') === 'nope');
   const withTray = buildTemplate({ ...deps, trayFallback: true });
   check('「关闭 ❌」为固定项始终展示',
     withTray.some((m) => m.label === '关闭 ❌'));
-  check('trayFallback 的显隐/检查更新不受菜单勾选影响',
-    withTray.some((m) => m.label === '隐藏宠物') && withTray.some((m) => String(m.label).startsWith('检查更新')));
+  check('trayFallback 的显隐不受菜单勾选影响',
+    withTray.some((m) => m.label === '隐藏宠物') && !withTray.some((m) => String(m.label).startsWith('检查更新')));
 
   prefs.setVisible(true, 'todo');
   prefs.setVisible(true, 'hide');

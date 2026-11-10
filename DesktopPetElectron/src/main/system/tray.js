@@ -1,6 +1,6 @@
 // src/main/tray.js
-// 菜单栏 / 系统托盘：提供可见图标 + 右键菜单（显示隐藏 / 检查更新 / 退出）
-// 解决悬浮小猫 skipTaskbar 后无退出入口的问题，并提供手动触发更新检查的入口
+// 菜单栏 / 系统托盘：提供可见图标 + 右键菜单（显示隐藏 / 设置 / 退出）
+// 解决悬浮小猫 skipTaskbar 后无退出入口的问题
 //
 // 平台差异：
 // - 统一行为：click / right-click 都弹菜单，显隐走菜单项「隐藏宠物/显示宠物」。
@@ -104,14 +104,8 @@ function buildMenuTemplate(d = {}) {
     { label: toggleLabel(), click: () => d.togglePet && d.togglePet() },
     { label: '设置…', click: () => d.openSettings && d.openSettings() },
     { type: 'separator' },
-    { label: `检查更新${versionLabel(d)}`, click: () => d.checkUpdate && d.checkUpdate() },
-    { type: 'separator' },
     { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => d.quit && d.quit() },
   ];
-}
-
-function versionLabel(d) {
-  return d.version ? `（当前 ${d.version}）` : '';
 }
 
 function buildMenu() {
@@ -178,9 +172,8 @@ function showWinTrayHintIfNeeded() {
  * @param {object} handlers
  * @param {() => void} handlers.togglePet     显示 / 隐藏宠物窗（菜单项 / 快捷键用）
  * @param {() => void} handlers.openSettings  打开设置面板
- * @param {() => void} handlers.checkUpdate   手动检查更新
  * @param {() => void} handlers.quit          退出应用
- * @param {string} [handlers.version]         当前版本号（展示在菜单里，如 v0.0.1）
+ * @param {string} [handlers.version]         当前版本号（展示在 tooltip 里，如 v0.0.1）
  * @param {() => boolean} [handlers.isPetVisible] 宠物窗当前是否可见（决定菜单文案与 tooltip）
  * @param {() => void} [handlers.onMenuOpen]  菜单即将弹出（用于暂停置顶抢层级）
  * @param {() => Array} [handlers.buildSysInfoTemplate] 系统信息二级菜单模板（传入才展示该项）

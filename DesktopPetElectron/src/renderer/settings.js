@@ -105,7 +105,9 @@ function renderGrid() {
     tile.classList.toggle('selected', item.id === selectedState);
     tile.classList.toggle('playing', item.id === currentState);
     tile.classList.toggle('locked', !switchable);
-    tile.classList.toggle('custom', Boolean(spriteStatus[item.id]));
+    // is-custom 不能叫 custom：.custom 是文本输入框样式（宽 92/高 28/内边距 0 8px），
+    // 同名单类选择器按源码顺序后到者胜，会把整个格子压成小胶囊、缩略图溢出
+    tile.classList.toggle('is-custom', Boolean(spriteStatus[item.id]));
     if (!switchable) tile.title = '躲藏形象：把宠物拖到屏幕侧边或右键「躲起来」时探头，可换图但不能手动切换';
 
     const img = document.createElement('img');
@@ -317,17 +319,6 @@ autoLaunchBtn.addEventListener('click', async () => {
   const res = await api.setAutoLaunch(next);
   const enabled = res && res.ok ? res.enabled : !next;
   autoLaunchBtn.setAttribute('aria-pressed', String(enabled));
-});
-
-// ── 通用设置：版本与检查更新 ──────────────────
-const checkUpdateBtn = $('check-update');
-
-checkUpdateBtn.addEventListener('click', async () => {
-  checkUpdateBtn.disabled = true;
-  checkUpdateBtn.textContent = '检查中…';
-  await api.checkUpdate();
-  checkUpdateBtn.disabled = false;
-  checkUpdateBtn.textContent = '检查更新';
 });
 
 // ── 提醒设置：喝水间隔 ────────────────────────

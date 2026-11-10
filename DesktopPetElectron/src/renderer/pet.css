@@ -21,6 +21,10 @@ html, body {
   width: 100%;
   height: 100%;
   display: block;
+  /* 等比缩放居中（对齐 mac 版 spriteRect 的 min 缩放）：内置帧本就是方形无差别，
+     自定义直传/AI 图不再被拉伸变形（宽高比不同的图会被压扁/撑宽，看起来像变了大小） */
+  object-fit: contain;
+  object-position: center;
   /* 去掉图片边缘锯齿，逐帧切换更平滑 */
   image-rendering: auto;
   -webkit-user-drag: none;
@@ -31,11 +35,14 @@ html, body {
    贴右边时镜像（与 mac 版 facing == .right 用 flippedFrames 一致） */
 #cat.hide-left {
   left: 0;
+  /* 自定义图宽高比≠窗口时 object-fit 会留边，把内容边钉到屏幕那条边上（对齐 mac 版 originX 修正） */
+  object-position: left center;
 }
 
 #cat.hide-right {
   right: 0;
   transform: scaleX(-1);
+  object-position: right center;
 }
 
 /* 好友消息红点：贴在宠物右上角，显示未读条数，点它才弹会话窗 */

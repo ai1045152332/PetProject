@@ -10,13 +10,10 @@ set -euo pipefail
 #   deploy-mac-electron.sh --skip-build          # 复用 dist 里已打好的包
 #   deploy-mac-electron.sh --arch arm64          # 只发一个架构（官网会提示「仅提供该架构」）
 #   deploy-mac-electron.sh v1.1.001 "更新说明"    # 指定版本
-#   deploy-mac-electron.sh --takeover ...        # 同时接管 Swift 通道（version/file），
-#                                                # 需要 dist 里有 universal zip（见 --help）
 #
 # 安全边界：
 #   - 默认只改 mac* / macFiles 字段：Swift 原生版通道（version/file）原样保留，老用户不会被强推
-#   - --takeover 才会改 version/file，且**必须用 universal zip**：老 Swift 用户里可能有 Intel Mac，
-#     只发 arm64 会让他们的 App 被替换成跑不起来的版本
+#   - 只发 arm64 / x64 两个架构，不再发 universal 包；官网按访客 CPU 自动分流，客户端不再内置自动更新
 #   - 先传安装包、最后换 manifest；上传后回读 /api/app/latest 校验
 
 SCRIPT_REAL=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")
@@ -33,7 +30,6 @@ source "$SCRIPTS_DIR/remote.sh"
 MODE="deploy"
 SKIP_BUILD=0
 DRY_RUN=0
-TAKEOVER=0
 ARCH="both"
 POSITIONAL=()
 while [ $# -gt 0 ]; do
@@ -41,7 +37,6 @@ while [ $# -gt 0 ]; do
     --check) MODE="check" ;;
     --dry-run) DRY_RUN=1 ;;
     --skip-build) SKIP_BUILD=1 ;;
-    --takeover) TAKEOVER=1 ;;
     --arch=*) ARCH="${1#--arch=}" ;;
     --arch) shift; ARCH="${1:-both}" ;;
     -h|--help) sed -n '3,25p' "$0"; exit 0 ;;
@@ -109,7 +104,6 @@ MANIFEST_VER="v$PLAIN"
 say "计划发布版本      : $MANIFEST_VER（manifest macVersion）"
 say "更新说明          : $NOTES"
 say "架构              : $ARCH"
-[ "$TAKEOVER" = "1" ] && say "接管 Swift 通道    : ✅ 会同时写 version/file（universal zip）"
 
 if [ "$MODE" = "check" ]; then
   say "✅ 环境检查通过（未打包、未发布）"
@@ -123,27 +117,13 @@ if [ "$SKIP_BUILD" = "1" ]; then
 else
   say ""
   say "打包 Electron macOS（版本 $PLAIN，架构 $ARCH）…"
-  if [ "$TAKEOVER" = "1" ]; then
-    # 接管 Swift 通道要 universal zip（老用户里有 Intel Mac），
-    # 官网/客户端又要按架构分流的 dmg → 先打双架构，再不清理地补一个 universal
-    bash "$SCRIPTS_DIR/build-mac-electron-local.sh" --version "$PLAIN" --arch both \
-      || fail "双架构打包失败"
-    say ""
-    say "补打 universal（接管 Swift 通道用）…"
-    bash "$SCRIPTS_DIR/build-mac-electron-local.sh" --version "$PLAIN" --arch universal --no-clean \
-      || fail "universal 打包失败"
-  else
-    bash "$SCRIPTS_DIR/build-mac-electron-local.sh" --version "$PLAIN" --arch "$ARCH" \
-      || fail "打包失败"
-  fi
+  bash "$SCRIPTS_DIR/build-mac-electron-local.sh" --version "$PLAIN" --arch "$ARCH" \
+    || fail "打包失败"
 fi
 
 # ── 3. 收集产物 ─────────────────────────────────────────────
 pick_dmg() {
   ls "$DIST_DIR"/DesktopPet-"$PLAIN"-"$1".dmg 2>/dev/null | head -1
-}
-pick_zip() {
-  ls "$DIST_DIR"/DesktopPet-"$PLAIN"-"$1"-mac.zip 2>/dev/null | head -1
 }
 
 STAGE_DIR="$DIST_DIR/.mac-release"
@@ -199,33 +179,6 @@ FIRST_SHA="${MANIFEST_ARGS[2]}"
 FIRST_SIG="${MANIFEST_ARGS[3]}"
 FIRST_SIZE="${MANIFEST_ARGS[4]}"
 
-# 接管 Swift 通道
-TAKEOVER_ZIP=""
-TAKEOVER_SHA=""
-TAKEOVER_SIG=""
-TAKEOVER_SIZE=0
-TAKEOVER_DMG=""
-TAKEOVER_DMG_SHA=""
-TAKEOVER_DMG_SIG=""
-TAKEOVER_DMG_SIZE=0
-if [ "$TAKEOVER" = "1" ]; then
-  TAKEOVER_ZIP=$(pick_zip universal || true)
-  TAKEOVER_DMG=$(ls "$DIST_DIR"/DesktopPet-"$PLAIN"-universal.dmg 2>/dev/null | head -1)
-  [ -n "$TAKEOVER_ZIP" ] || fail "--takeover 需要 universal zip（dist/DesktopPet-$PLAIN-universal-mac.zip）。
-   老 Swift 用户里可能有 Intel Mac，只发单架构会把他们换成跑不起来的版本。
-   先跑：build-mac-electron-local.sh --version $PLAIN --arch universal"
-  [ -n "$TAKEOVER_DMG" ] || fail "--takeover 需要 universal dmg（dist/DesktopPet-$PLAIN-universal.dmg）"
-  read -r TAKEOVER_SHA TAKEOVER_SIG <<<"$(sign_file "$TAKEOVER_ZIP")"
-  verify_sig "$TAKEOVER_SHA" "$TAKEOVER_SIG" || fail "universal zip 签名自检失败"
-  TAKEOVER_SIZE=$(stat -f%z "$TAKEOVER_ZIP" 2>/dev/null || stat -c%s "$TAKEOVER_ZIP")
-  # Swift 客户端优先用 dmgFile（见 UpdateService.selectPackage）：不接管 dmg 字段的话，
-  # 它会拿"version 是新的、文件是老的 Swift dmg"这一对，把用户替换回旧版
-  read -r TAKEOVER_DMG_SHA TAKEOVER_DMG_SIG <<<"$(sign_file "$TAKEOVER_DMG")"
-  verify_sig "$TAKEOVER_DMG_SHA" "$TAKEOVER_DMG_SIG" || fail "universal dmg 签名自检失败"
-  TAKEOVER_DMG_SIZE=$(stat -f%z "$TAKEOVER_DMG" 2>/dev/null || stat -c%s "$TAKEOVER_DMG")
-  say "  universal: $(basename "$TAKEOVER_ZIP")（zip）+ $(basename "$TAKEOVER_DMG")（dmg）"
-fi
-
 # ── 4. 合并 manifest（只改自己那段）──────────────────────────
 PREV="$STAGE_DIR/.latest-prev.json"
 curl -sf --max-time 8 "$SERVER/api/app/latest" \
@@ -233,17 +186,13 @@ curl -sf --max-time 8 "$SERVER/api/app/latest" \
   > "$PREV" 2>/dev/null || echo '{}' > "$PREV"
 
 python3 - "$STAGE_DIR/latest.json" "$PREV" "$MANIFEST_VER" "$FIRST_FILE" "$FIRST_SHA" "$FIRST_SIG" \
-  "$FIRST_SIZE" "$NOTES" "$TAKEOVER" "$TAKEOVER_ZIP" "$TAKEOVER_SHA" "$TAKEOVER_SIG" "$TAKEOVER_SIZE" \
-  "$TAKEOVER_DMG" "$TAKEOVER_DMG_SHA" "$TAKEOVER_DMG_SIG" "$TAKEOVER_DMG_SIZE" \
+  "$FIRST_SIZE" "$NOTES" \
   "${MANIFEST_ARGS[@]}" <<'PY'
 import json, sys, os
 
 args = sys.argv[1:]
 path, prev_path, version, first_file, first_sha, first_sig, first_size, notes = args[:8]
-takeover = args[8] == '1'
-tz_file, tz_sha, tz_sig, tz_size = args[9:13]
-tz_dmg, tz_dmg_sha, tz_dmg_sig, tz_dmg_size = args[13:17]
-pairs = args[17:]
+pairs = args[8:]
 
 try:
     merged = json.load(open(prev_path))
@@ -266,21 +215,6 @@ merged.update({
     "macNotes": notes,
     "macFiles": mac_files,
 })
-if takeover:
-    merged.update({
-        "version": version,
-        "file": os.path.basename(tz_file),
-        "sha256": tz_sha,
-        "signature": tz_sig,
-        "size": int(tz_size),
-        "notes": notes,
-        # Swift 客户端优先用 dmg：必须一起接管，否则会拿老 Swift dmg 把用户替换回旧版
-        "dmgFile": os.path.basename(tz_dmg),
-        "dmgSHA256": tz_dmg_sha,
-        "dmgSignature": tz_dmg_sig,
-        "dmgSize": int(tz_dmg_size),
-    })
-
 json.dump(merged, open(path, 'w'), ensure_ascii=False, indent=2)
 kept = [k for k in ("version", "winVersion") if merged.get(k)]
 print("   现有其它通道: " + (", ".join(f"{k}={merged[k]}" for k in kept) or "（无）"))
@@ -310,20 +244,16 @@ for a in arm64 x64; do
   DMG=$(pick_dmg "$a")
   remote_put "$DMG" "$REMOTE_DIR/$(basename "$DMG")" || fail "上传 $a dmg 失败"
 done
-if [ "$TAKEOVER" = "1" ]; then
-  remote_put "$TAKEOVER_ZIP" "$REMOTE_DIR/$(basename "$TAKEOVER_ZIP")" || fail "上传 universal zip 失败"
-  remote_put "$TAKEOVER_DMG" "$REMOTE_DIR/$(basename "$TAKEOVER_DMG")" || fail "上传 universal dmg 失败"
-fi
 remote_put "$STAGE_DIR/latest.json" "$REMOTE_DIR/latest.json" || fail "上传 manifest 失败"
 
 # ── 6. 验证 ────────────────────────────────────────────────
 say ""
 say "验证服务器发布结果…"
-python3 - "$SERVER" "$MANIFEST_VER" "$TAKEOVER" "${MANIFEST_ARGS[@]}" <<'PY'
+python3 - "$SERVER" "$MANIFEST_VER" "${MANIFEST_ARGS[@]}" <<'PY'
 import hashlib, json, sys, urllib.request
 
-server, version, takeover = sys.argv[1:4]
-pairs = sys.argv[4:]
+server, version = sys.argv[1:3]
+pairs = sys.argv[3:]
 with urllib.request.urlopen(server + "/api/app/latest", timeout=10) as r:
     data = json.load(r)["data"]
 
@@ -339,17 +269,10 @@ for i in range(0, len(pairs), 5):
     if entry.get("sha256") != sha:
         sys.exit(f"❌ macFiles.{arch}.sha256 与本地不一致（上传可能被截断）")
 
-if takeover == '1':
-    if not data.get("file"):
-        sys.exit("❌ 接管 Swift 通道后 version/file 为空")
-    if not data.get("dmgFile"):
-        sys.exit("❌ 接管 Swift 通道后 dmgFile 为空（Swift 客户端会退回旧 dmg）")
-
 print(f"✅ 发布验证通过：{version} | 架构 {', '.join(files)} | macFile {data.get('macFile')}")
 PY
 
 say ""
 say "🎉 Electron macOS 发布完成：$MANIFEST_VER"
 say "   官网：按访客 CPU 自动选 arm64 / x64（也可手动切换）"
-say "   客户端：下次检查更新（启动 30 秒 / 每 24 小时 / 托盘「检查更新」）即可看到"
-[ "$TAKEOVER" = "1" ] && say "   ⚠️ 已接管 Swift 通道：老 Swift 用户检查更新会被换成 Electron 版"
+say "   客户端：已移除内置自动更新，用户到官网下载新版覆盖安装"

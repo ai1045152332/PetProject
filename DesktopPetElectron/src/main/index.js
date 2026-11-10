@@ -43,8 +43,6 @@ const { createWeatherService } = require('./info/weather-service');
 const access = require('./core/access-service');
 const { createWeatherReminder } = require('./reminders/weather-reminder');
 const { HeartbeatService } = require('./updates/heartbeat');
-const { UpdateService } = require('./updates/update-service');
-const { showAlert, getAlertWindow } = require('./updates/alert-window');
 const { createSocialService } = require('./social/social-service');
 const {
   setFriendChatAPI,
@@ -80,14 +78,11 @@ let petDrag = null;    // 手动拖窗控制器（渲染层 mousedown/mousemove 
 let scheduler = null;
 let todoReminder = null; // Todo 到期扫描循环（对标 mac 版 startTodoReminderLoop）
 let heartbeat = null;
-let updater = null;
 let settings = null;
 let weatherReminder = null; // 每日天气提醒调度（对标 mac 版 WeatherReminderService，需解锁）
 let bubble = null;      // 宠物头顶气泡窗（对标 mac 版 showFeedBubble / catSay）
-// 更新下载进行中（进度气泡钉在宠物头顶）：主动搭话等普通台词期间让位
-let updateProgressPinned = false;
 let chat = null;        // 主动搭话调度器（对标 mac 版 startProactiveChat）
-let pushCommands = null;      // 运营推送指令执行器（更新 / 文字 / 视频）
+let pushCommands = null;      // 运营推送指令执行器（文字 / 视频）
 let pendingFriendMessages = []; // 已收到但还没点红点打开的好友消息（去重后就是红点数字）
 let social = null;      // 好友与宠物消息客户端（对标 mac 版 FriendService）
 let petImages = null;   // 自定义状态图片流程（对标 mac 版 PetImageService + 面板图片区的 busy/配额/状态文案）
@@ -387,9 +382,9 @@ function togglePet() {
 }
 
 // 宠物右键菜单（P3，对标 Swift 版 CatView.rightMouseDown）：只收录本版已就绪的能力，
-// 抚摸=切 pet 帧、Todo=开本地清单、关闭=退出；显隐/设置/检查更新同 Swift 版只放托盘；弹出期间让出置顶层
+// 抚摸=切 pet 帧、Todo=开本地清单、关闭=退出；显隐/设置同 Swift 版只放托盘；弹出期间让出置顶层
 // Windows 额外走兜底：Win11 会把托盘图标折进通知区溢出面板，用户找不到托盘就无入口，
-// 故右键菜单补上显隐/设置/检查更新（trayFallback），mac 菜单栏常驻可见不需要
+// 故右键菜单补上显隐/设置（trayFallback），mac 菜单栏常驻可见不需要
 function showPetContextMenu() {
   const win32 = process.platform === 'win32';
   popupPetContextMenu(ensurePetWindow(), {
@@ -409,10 +404,6 @@ function showPetContextMenu() {
     isPetVisible: () => Boolean(petWindow && !petWindow.isDestroyed() && petWindow.isVisible()),
     togglePet,
     openSettings: () => openSettings(),
-    checkUpdate: () => {
-      app.focus({ steal: true });
-      updater.checkForUpdate({ userInitiated: true });
-    },
     version: info.currentVersion(),
     onMenuOpen: () => petGuard && petGuard.pause(10000),
     onMenuClose: () => petGuard && petGuard.resume(),
@@ -567,35 +558,6 @@ function buildAppMenu() {
 }
 
 // 更新流程的进度反馈：托盘 tooltip + 宠物头顶气泡双通道。
-// 只写 tooltip 用户根本看不到（要悬停托盘图标才浮现），下载期间宠物气泡钉住实时报百分比
-function onUpdateStatus(status) {
-  if (!status) return;
-  if (status.phase === 'checking') setTrayStatus('正在检查更新…');
-  else if (status.phase === 'downloading') {
-    const text = `正在下载 ${status.version || '更新'} ${status.percent || 0}%`;
-    setTrayStatus(text);
-    if (bubble) bubble.say(text, { pin: true }); // 宠物隐藏时 say 返回 false，下一格百分比会再试
-    updateProgressPinned = true;
-  } else if (status.phase === 'ready') {
-    setTrayStatus(`更新已下载，准备安装 ${status.version || ''}`.trim());
-    releaseUpdateProgressBubble();
-  } else if (status.phase === 'installing') {
-    setTrayStatus('正在安装更新，宠物马上回来…');
-    releaseUpdateProgressBubble();
-  } else {
-    // 空串让托盘回到默认文案（带版本号 + 当前显隐状态）
-    setTrayStatus();
-    releaseUpdateProgressBubble();
-  }
-}
-
-/** 下载结束（成功 / 失败 / 放弃）：收起钉住的进度气泡，恢复搭话 */
-function releaseUpdateProgressBubble() {
-  if (!updateProgressPinned) return;
-  updateProgressPinned = false;
-  if (bubble) bubble.unpin();
-}
-
 // 应用身份对齐 Swift 原生版（appId / productName 已改成 com.desktoppetformacapp.app / cute pet）：
 // 用户目录固定在这里，避免改 productName 后配置跑到「~/Library/Application Support/cute pet」去，
 // 也让升级/回滚时数据目录保持稳定。
@@ -684,11 +646,6 @@ app.whenReady().then(() => {
   // 之后按面板设的间隔在热搜 / Todo 之间轮换冒泡；勿扰、睡觉、躲藏、抚摸中都不打扰
   chat = createProactiveChat({
     say: (text) => {
-      // 更新下载进度钉在气泡上时主动搭话让位，避免顶掉进度
-      if (updateProgressPinned) {
-        console.log('[proactive-chat] 更新下载中，本次搭话跳过');
-        return false;
-      }
       const ok = bubble ? bubble.say(text) : false;
       if (!ok) console.warn('[proactive-chat] 气泡没显示：宠物窗不可见或未就绪');
       return ok;
@@ -760,27 +717,31 @@ app.whenReady().then(() => {
   heartbeat = new HeartbeatService({ getState: () => petState, onDelivery: handleHeartbeatDelivery });
   heartbeat.start();
 
-  // 自动更新：启动 30 秒后首次检查，之后每 24 小时一次；托盘菜单可手动触发
-  // 同节奏顺带复核激活码（对标 mac 版 UpdateService 里 AccessControl.revalidate）：
-  // 被收回时推一次权限变化给开着的面板，控件随即回到置灰态
-  updater = new UpdateService({
-    onStatus: onUpdateStatus,
-    revalidateAccess: async () => {
+  // 激活码定时复核（原搭自动更新的车，更新链路移除后独立调度；对标 mac 版 AccessControl.revalidate）：
+  // 启动 30 秒后首查，之后每 24 小时一次。仅当服务端明确判定失效才收回（网络异常保留权限）；
+  // 收回时推权限变化给开着的面板并弹一次原生提醒，高级功能随即回到置灰态
+  const revalidateAccess = async () => {
+    try {
       const result = await access.revalidate();
-      if (result === 'revoked') sendToSettingsWin('settings:access-changed', { fullAccess: false });
-      return result;
-    },
-  });
-  updater.start();
+      if (result !== 'revoked') return;
+      sendToSettingsWin('settings:access-changed', { fullAccess: false });
+      await dialog.showMessageBox({
+        type: 'warning',
+        title: '激活码已失效',
+        message: '激活码已失效',
+        detail: '该激活码已过期或被停用，高级功能已锁定。\n如需继续使用，请联系客服获取新的激活码。',
+        buttons: ['好'],
+      });
+    } catch (e) {
+      console.warn('[access] 定时复核异常:', e.message);
+    }
+  };
+  setTimeout(revalidateAccess, 30 * 1000);
+  setInterval(revalidateAccess, 24 * 3600 * 1000);
 
-  // 运营推送：服务端随心跳下发（更新 / 文字 / 视频），客户端按 kind 执行
+  // 运营推送：服务端随心跳下发（文字 / 视频），客户端按 kind 执行
   registerPushIpc();
   pushCommands = createPushCommands({
-    onUpdate: () => {
-      // 服务端主动触发更新：等同用户点「检查更新」，会弹提示卡而不是静默
-      app.focus({ steal: true });
-      updater.checkForUpdate({ userInitiated: true });
-    },
     onText: (cmd) => yieldTopTo(showPush({
       kind: 'text',
       title: cmd.title || '通知',
@@ -1035,7 +996,7 @@ app.whenReady().then(() => {
   // 宠物窗拉内置帧数清单（pet.js 据此循环，不再写死 8 帧）
   ipcMain.handle('pet:frame-counts', () => frameCounts);
 
-  // ── 通用设置：宠物大小 / 开机自启 / 检查更新 ──
+  // ── 通用设置：宠物大小 / 开机自启 ──
   ipcMain.handle('settings:set-pet-scale', (event, scale) => {
     const result = settings.setPetScale(scale);
     if (result.ok) {
@@ -1057,12 +1018,6 @@ app.whenReady().then(() => {
     const actual = isAutoLaunchEnabled();
     console.log(`[settings] autoLaunch -> ${actual}`);
     return { ok: true, enabled: actual };
-  });
-
-  ipcMain.handle('settings:check-update', async () => {
-    app.focus({ steal: true });
-    await updater.checkForUpdate({ userInitiated: true });
-    return { ok: true };
   });
 
   // ── 权限（校验码解锁）与每日天气提醒 IPC（对标 mac 版 unlockAccess / clearAccess / 天气提醒卡片）──
@@ -1156,14 +1111,10 @@ app.whenReady().then(() => {
     onTitle: (title, parts) => setTrayTitle(title, parts),
   });
 
-  // 菜单栏托盘：提供可见图标 + 检查更新 + 退出入口
+  // 菜单栏托盘：提供可见图标 + 设置 + 退出入口
   createTray({
     togglePet,
     openSettings: () => openSettings(),
-    checkUpdate: () => {
-      app.focus({ steal: true });
-      updater.checkForUpdate({ userInitiated: true });
-    },
     quit: () => app.quit(),
     version: info.currentVersion(),
     // 菜单文案 / tooltip 要反映实时显隐状态
@@ -1475,28 +1426,6 @@ app.whenReady().then(() => {
     }, 6000);
   }
 
-  // 仅测试用：PET_TEST_UPDATE=1 时启动 3 秒后立刻检查更新（跳过 30 秒首检等待）
-  if (process.env.PET_TEST_UPDATE === '1') {
-    setTimeout(() => updater && updater.checkForUpdate({ userInitiated: true }), 3000);
-  }
-
-  // 仅调试用：PET_TEST_ALERT_SHOT=/path.png 时启动 2 秒后弹一张提示卡并截图落盘，完成后自退
-  //（本地假文案走查提示卡 UI 与高度自适应，不发起任何网络请求）
-  if (process.env.PET_TEST_ALERT_SHOT) {
-    setTimeout(() => {
-      showAlert({
-        title: '有新版本啦 0.0.9',
-        message: '发现新版本 0.0.9（当前 0.0.8）',
-        detail: '本次更新：\n· 修复若干问题\n· 全新提示卡样式，要不要现在就更新？',
-        icon: '✨',
-        buttons: ['立即更新', '稍后'],
-        defaultIndex: 0,
-        cancelIndex: 1,
-      });
-      shotWindow(process.env.PET_TEST_ALERT_SHOT, getAlertWindow(), 1500, 'alert-shot');
-    }, 2000);
-  }
-
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       ensurePetWindow();
@@ -1520,7 +1449,6 @@ app.on('will-quit', () => {
   // 历史图片窗里的待完成生成不因为关窗而取消（flow 自己跑完并落盘），退出时直接关窗
   closePetImageHistory();
   if (heartbeat) heartbeat.stop();
-  if (updater) updater.stop();
   if (sysinfoWorker) sysinfoWorker.kill();
   newsWin.close();
   weatherWin.close();

@@ -1,6 +1,5 @@
 // src/main/push-command.js
 // 运营推送指令的客户端执行器：服务端随心跳下发 commands，这里按 kind 分派并做去重。
-//   update → 触发一次「用户主动」更新检查（等同点托盘「检查更新」）
 //   text   → 弹文字卡（可配置自动关闭时长）
 //   video  → 弹视频窗（播完自动关）
 // 去重：同一 id 只执行一次（服务端已按设备标记下发，这里是崩在「收到但没执行完」时的兜底）。
@@ -28,18 +27,14 @@ function markExecuted(id) {
 /**
  * 创建指令执行器。
  * @param {object} deps
- * @param {(cmd: object) => void} deps.onUpdate 触发更新检查
  * @param {(cmd: object) => void} deps.onText   弹文字卡
  * @param {(cmd: object) => void} deps.onVideo  弹视频窗
  * @returns {{handle: (commands: Array) => number}}
  */
-function createPushCommands({ onUpdate, onText, onVideo } = {}) {
+function createPushCommands({ onText, onVideo } = {}) {
   /** 执行单条；返回是否真的执行了 */
   function run(cmd) {
     switch (cmd.kind) {
-      case 'update':
-        if (onUpdate) onUpdate(cmd);
-        return true;
       case 'text':
         if (onText) onText(cmd);
         return true;

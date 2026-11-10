@@ -88,13 +88,11 @@ COMMIT=1 ./skills/cute-pet-deploy/scripts/deploy.sh ...            # 发布后�
 ./skills/cute-pet-deploy/scripts/deploy-mac-electron.sh --dry-run --skip-build   # 预演：签名 + 出 manifest，不上传
 ./skills/cute-pet-deploy/scripts/deploy-mac-electron.sh v1.1.001 "更新说明"       # 正式发：双架构
 ./skills/cute-pet-deploy/scripts/deploy-mac-electron.sh --arch arm64 ...          # 只发一个架构（官网会提示）
-./skills/cute-pet-deploy/scripts/deploy-mac-electron.sh --takeover ...            # 同时接管 Swift 通道
 ```
 
 - 产物：`dist/DesktopPet-<版本>-arm64.dmg` / `-x64.dmg`，每次发布写 `macFiles: { arm64: {...}, x64: {...} }`
-- 官网按访客 CPU 自动选架构，客户端按 `process.arch` 取自己那条；都不跨架构回落
-- `--takeover` 会把 `version/file/sha256/signature/size` 指向 **universal zip**，让老 Swift 用户升级时换成 Electron 版；
-  **必须**是 universal（老用户里有 Intel Mac），脚本会拒绝单架构接管
+- 官网按访客系统与 CPU 自动选架构对应安装包；客户端已无内置自动更新，用户到官网下载覆盖安装
+- 只发 arm64 / x64 两个架构，**不再发 universal 包**（`--takeover` 已随客户端自动更新一起下线）
 - 发布顺序：先部署服务端（官网要认 `macFiles`）→ 再发客户端
 
 ## manifest 契约（三条通道共存，严禁整体覆盖）

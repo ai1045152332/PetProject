@@ -63,10 +63,9 @@ contextBridge.exposeInMainWorld('settingsAPI', {
     ipcRenderer.on('settings:pet-images', (event, snapshot) => callback(snapshot));
   },
 
-  // 通用设置：宠物大小 / 开机自启 / 检查更新
+  // 通用设置：宠物大小 / 开机自启
   setPetScale: (scale) => ipcRenderer.invoke('settings:set-pet-scale', scale),
   setAutoLaunch: (enabled) => ipcRenderer.invoke('settings:set-auto-launch', enabled),
-  checkUpdate: () => ipcRenderer.invoke('settings:check-update'),
 
   // 权限（校验码解锁）：解锁/清除都在主进程，面板只拿结果码回填提示
   unlockAccess: (code) => ipcRenderer.invoke('settings:unlock-access', code),

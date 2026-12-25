@@ -123,7 +123,16 @@ func buildDeps() (*deps, func(), error) {
 	metricsSvc := service.NewMetricsService(metricsStore)
 	metricsSvc.StartAutoFlush(30 * time.Second)
 
+	// 官网访问量级统计：内存累加 + 定期落盘（data/site_visits.json），按天统计 PV/UV
+	siteVisitStore, err := storage.NewSiteVisitStore("data/site_visits.json")
+	if err != nil {
+		return nil, nil, fmt.Errorf("初始化官网访问统计存储失败: %w", err)
+	}
+	siteVisitSvc := service.NewSiteVisitService(siteVisitStore)
+	siteVisitSvc.StartAutoFlush(30 * time.Second)
+
 	adminCtrl := controller.NewAdminController(accessSvc, authSvc, noteSvc, systemSvc, heartbeatSvc, metricsSvc, socialSvc)
+	adminCtrl.SetSiteVisits(siteVisitSvc)
 
 	// 运营推送（更新 / 文字 / 视频）：随心跳一次性下发
 	pushStore, err := storage.NewPushStore("data/push_commands.json")
@@ -172,11 +181,12 @@ func buildDeps() (*deps, func(), error) {
 	}
 
 	handler := router.New(heartbeatCtrl, devicesCtrl, accessCtrl, pingCtrl, adminCtrl, authCtrl, cryptoCtrl,
-		releaseCtrl, weatherCtrl, filesCtrl, wordbankCtrl, metricsSvc, acmeDir, imageCtrl, socialCtrl, newsCtrl, pushCtrl)
+		releaseCtrl, weatherCtrl, filesCtrl, wordbankCtrl, metricsSvc, acmeDir, imageCtrl, socialCtrl, newsCtrl, pushCtrl, siteVisitSvc)
 
 	cleanup := func() {
 		imageSvc.Close()
 		metricsSvc.Flush()
+		_ = siteVisitSvc.Flush()
 		store.Close()
 		_ = socialRepo.Close()
 	}

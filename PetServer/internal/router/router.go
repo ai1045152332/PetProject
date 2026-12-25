@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -100,6 +101,7 @@ func New(
 	socialCtrl *controller.SocialController,
 	newsCtrl *controller.NewsController,
 	pushCtrl *controller.PushController,
+	siteVisitSvc *service.SiteVisitService,
 ) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/pet-images/", petImages.Handle)
@@ -126,6 +128,9 @@ func New(
 	// 接口调用统计（需登录）：查看各接口被调用次数/失败数/耗时，可清零重新计数
 	mux.HandleFunc("/api/admin/metrics", adminCtrl.ApiMetrics)
 	mux.HandleFunc("/api/admin/metrics/reset", adminCtrl.ResetApiMetrics)
+	// 官网访问量级统计（需登录）：按天统计 PV/UV 与爬虫探测，可清零重新计数
+	mux.HandleFunc("/api/admin/site-visits", adminCtrl.SiteVisits)
+	mux.HandleFunc("/api/admin/site-visits/reset", adminCtrl.ResetSiteVisits)
 	// 宠物对话（需登录）：后台查看好友间的往来消息留痕，可清空
 	mux.HandleFunc("/api/admin/push", pushCtrl.Create)
 	mux.HandleFunc("/api/admin/push/list", pushCtrl.List)
@@ -134,6 +139,7 @@ func New(
 	mux.HandleFunc("/api/admin/social/conversations/clear", adminCtrl.ClearSocialConversations)
 	mux.HandleFunc("/api/admin/files/list", filesCtrl.List)
 	mux.HandleFunc("/api/admin/files/preview", filesCtrl.Preview)
+	mux.HandleFunc("/api/admin/files/thumb", filesCtrl.Thumb)
 	mux.HandleFunc("/api/admin/files/download", filesCtrl.Download)
 	mux.HandleFunc("/api/admin/files/delete", filesCtrl.Delete)
 	mux.HandleFunc("/api/app/latest", releaseCtrl.Latest)
@@ -219,8 +225,31 @@ func New(
 		if r.URL.Path == "/" || strings.HasSuffix(r.URL.Path, ".html") {
 			noCache(w)
 		}
-		siteHandler.ServeHTTP(w, r)
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		siteHandler.ServeHTTP(rec, r)
+		if siteVisitSvc != nil && r.Method == http.MethodGet &&
+			(r.URL.Path == "/" || r.URL.Path == "/index.html") &&
+			rec.status >= http.StatusOK && rec.status < http.StatusBadRequest {
+			siteVisitSvc.Record(extractClientIP(r), r.UserAgent())
+		}
 	}))
 	// 最外层挂接口计数：所有请求（含 404/405）都会被统计到
 	return metricsMiddleware(metricsSvc, mux)
+}
+
+func extractClientIP(r *http.Request) string {
+	if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
+		return ip
+	}
+	if forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); forwarded != "" {
+		first, _, _ := strings.Cut(forwarded, ",")
+		if ip := strings.TrimSpace(first); ip != "" {
+			return ip
+		}
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
 }

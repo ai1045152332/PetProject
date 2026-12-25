@@ -1,6 +1,11 @@
 package controller
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -106,5 +111,66 @@ func TestFileDownload(t *testing.T) {
 	ctrl.Download(w, r)
 	if w.Code != 400 {
 		t.Fatalf("missing path: got %d, want 400", w.Code)
+	}
+}
+
+func TestFileThumb(t *testing.T) {
+	ctrl, dir := newFileCtrlForTest(t)
+
+	bigImg := image.NewRGBA(image.Rect(0, 0, 1200, 800))
+	for posY := 0; posY < 800; posY++ {
+		for posX := 0; posX < 1200; posX++ {
+			bigImg.SetRGBA(posX, posY, color.RGBA{
+				R: uint8((posX * 3) % 256),
+				G: uint8((posY * 5) % 256),
+				B: uint8((posX + posY) % 256),
+				A: 255,
+			})
+		}
+	}
+	imgPath := filepath.Join(dir, "sample.png")
+	imgFile, err := os.Create(imgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(imgFile, bigImg); err != nil {
+		_ = imgFile.Close()
+		t.Fatal(err)
+	}
+	_ = imgFile.Close()
+
+	unauthRec := httptest.NewRecorder()
+	ctrl.Thumb(unauthRec, httptest.NewRequest("GET", "/api/admin/files/thumb?path=sample.png", nil))
+	if unauthRec.Code != 401 {
+		t.Fatalf("unauthorized thumb: got %d, want 401", unauthRec.Code)
+	}
+
+	thumbRec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/admin/files/thumb?path=sample.png&max=300", nil)
+	req.Header.Set("X-Admin-Token", "admin-pass")
+	ctrl.Thumb(thumbRec, req)
+	if thumbRec.Code != 200 {
+		t.Fatalf("thumb: got %d %s", thumbRec.Code, thumbRec.Body.String())
+	}
+	if gotType := thumbRec.Header().Get("Content-Type"); gotType != "image/jpeg" {
+		t.Fatalf("thumb Content-Type = %q, want image/jpeg", gotType)
+	}
+	if thumbRec.Header().Get("X-Thumb-Compressed") != "1" {
+		t.Fatalf("expected compressed header, got %q", thumbRec.Header().Get("X-Thumb-Compressed"))
+	}
+	decoded, err := jpeg.Decode(bytes.NewReader(thumbRec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("decode thumb jpeg: %v", err)
+	}
+	if bounds := decoded.Bounds(); bounds.Dx() != 300 || bounds.Dy() != 200 {
+		t.Fatalf("thumb dimensions = %dx%d, want 300x200", bounds.Dx(), bounds.Dy())
+	}
+
+	sensRec := httptest.NewRecorder()
+	sensReq := httptest.NewRequest("GET", "/api/admin/files/thumb?path="+url.QueryEscape("宠物配置.env"), nil)
+	sensReq.Header.Set("X-Admin-Token", "admin-pass")
+	ctrl.Thumb(sensRec, sensReq)
+	if sensRec.Code != 400 {
+		t.Fatalf("sensitive thumb: got %d, want 400", sensRec.Code)
 	}
 }

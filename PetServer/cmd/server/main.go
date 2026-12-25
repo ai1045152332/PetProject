@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 )
 
 func main() {
@@ -39,7 +40,12 @@ func main() {
 	}
 }
 
-// listenAddr HTTP 监听地址：公网部署常直接监听 :80（PETSERVER_LISTEN_ADDR），本地开发用默认 :8080
+// listenAddr HTTP 监听地址。
+// 托管发布环境只注入 PORT（且要求绑定 0.0.0.0），优先级最高；
+// 其次用 PETSERVER_LISTEN_ADDR（自建服务器可指定 :80 等）；本地开发默认 :8080。
 func listenAddr() string {
+	if port := os.Getenv("PORT"); port != "" {
+		return "0.0.0.0:" + port
+	}
 	return envOrDefault("PETSERVER_LISTEN_ADDR", ":8080")
 }

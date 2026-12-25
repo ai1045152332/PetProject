@@ -23,11 +23,13 @@ func (r *statusRecorder) WriteHeader(code int) {
 // 若也计数会把它顶到榜首，淹掉客户端的真实流量；
 // 心跳为客户端周期性上报，量大且无分析价值，同样不计
 var metricsSkipPaths = map[string]bool{
-	"/api/admin/metrics":       true,
-	"/api/admin/system/status": true,
-	"/api/admin/metrics/reset": true,
-	"/api/heartbeat":           true,
-	"/api/ping":                true,
+	"/api/admin/metrics":           true,
+	"/api/admin/system/status":     true,
+	"/api/admin/metrics/reset":     true,
+	"/api/admin/site-visits":       true,
+	"/api/admin/site-visits/reset": true,
+	"/api/heartbeat":               true,
+	"/api/ping":                    true,
 }
 
 // metricsSkipPrefixes 按前缀跳过统计的接口：发布包下载耗时远超业务接口，

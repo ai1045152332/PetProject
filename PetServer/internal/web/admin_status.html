@@ -12,7 +12,7 @@
     canvas.spark { width: 100%; height: 64px; display: block; }
     .net-arrow { font-weight: 700; }
   </style>
-  <script src="/static/admin-nav.js?v=1"></script>
+  <script src="/static/admin-nav.js?v=2"></script>
 </head>
 <body class="antialiased">
   <div class="page">
@@ -103,6 +103,59 @@
                 </div>
                 <div class="card-body text-secondary text-center" id="vnstatEmpty" style="display:none">
                   暂无 vnstat 数据
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="card">
+                <div class="card-header">
+                  <h3 class="card-title">官网访问量级（aiping.fun）</h3>
+                  <div class="card-actions">
+                    <span class="text-secondary me-2" id="siteVisitMeta"></span>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="loadSiteVisits()">刷新</button>
+                    <button class="btn btn-sm btn-outline-danger ms-2" onclick="resetSiteVisits()">清零重统计</button>
+                  </div>
+                </div>
+                <div class="card-body border-bottom">
+                  <div class="row g-3">
+                    <div class="col-6 col-md-3">
+                      <div class="metric-label">今日访问（PV）</div>
+                      <div class="metric-value" style="font-size:1.6rem" id="svTodayPv">–</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <div class="metric-label">今日独立访客（UV）</div>
+                      <div class="metric-value" style="font-size:1.6rem" id="svTodayUv">–</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <div class="metric-label">近 7 天（PV / UV）</div>
+                      <div class="metric-value" style="font-size:1.6rem" id="sv7d">–</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                      <div class="metric-label">累计有效访问（PV）</div>
+                      <div class="metric-value" style="font-size:1.6rem" id="svTotalPv">–</div>
+                      <div class="text-secondary" style="font-size:.8rem" id="svBotNote">爬虫/探针 –</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="table-responsive">
+                  <table class="table table-vcenter card-table">
+                    <thead>
+                      <tr>
+                        <th>日期</th>
+                        <th>有效访问（PV）</th>
+                        <th>独立访客（UV）</th>
+                        <th>爬虫 / 探针</th>
+                      </tr>
+                    </thead>
+                    <tbody id="siteVisitBody"></tbody>
+                  </table>
+                </div>
+                <div class="card-body text-secondary text-center" id="siteVisitEmpty" style="display:none">
+                  暂无官网访问数据
+                </div>
+                <div class="card-body text-secondary" style="font-size:.8rem">
+                  统计官网首页（/ 与 /index.html）的真实访问量，自动分离常见爬虫与脚本探针；UV 按当日单向哈希去重，不留存明文 IP，服务重启后累计数不丢。
                 </div>
               </div>
             </div>
@@ -326,6 +379,56 @@
 
     loadMetrics();
     setInterval(() => { if (document.visibilityState === 'visible') loadMetrics(); }, 10000);
+
+    // ---------- 官网访问量级（每 10 秒刷新）----------
+    function renderSiteVisits(d) {
+      document.getElementById('svTodayPv').textContent = d.todayPv ?? 0;
+      document.getElementById('svTodayUv').textContent = d.todayUv ?? 0;
+      document.getElementById('sv7d').textContent = (d.last7DaysPv ?? 0) + ' / ' + (d.last7DaysUv ?? 0);
+      document.getElementById('svTotalPv').textContent = d.totalPv ?? 0;
+      document.getElementById('svBotNote').textContent =
+        '爬虫/探针 ' + (d.totalBotPv ?? 0) + ' 次' + (d.lastAt ? ' · 最近 ' + d.lastAt : '');
+      document.getElementById('siteVisitMeta').textContent =
+        '自 ' + (d.sinceAt || '–') + ' 起累计';
+
+      const days = d.days || [];
+      const tbody = document.getElementById('siteVisitBody');
+      if (days.length === 0) {
+        tbody.innerHTML = '';
+        document.getElementById('siteVisitEmpty').style.display = '';
+        return;
+      }
+      document.getElementById('siteVisitEmpty').style.display = 'none';
+      tbody.innerHTML = days.map(day => `
+        <tr>
+          <td>${esc(day.date)}</td>
+          <td class="fw-bold">${day.pv}</td>
+          <td class="text-blue fw-bold">${day.uv}</td>
+          <td class="text-secondary">${day.botPv}</td>
+        </tr>`).join('');
+    }
+
+    async function loadSiteVisits() {
+      try {
+        const d = await api('/api/admin/site-visits');
+        renderSiteVisits(d);
+      } catch (e) {
+        document.getElementById('siteVisitMeta').textContent = '统计加载失败：' + e.message;
+      }
+    }
+
+    async function resetSiteVisits() {
+      if (!confirm('确定清零官网访问量级统计？将从现在重新开始累计。')) return;
+      try {
+        await api('/api/admin/site-visits/reset', { method: 'POST' });
+        loadSiteVisits();
+      } catch (e) {
+        alert('清零失败：' + e.message);
+      }
+    }
+
+    loadSiteVisits();
+    setInterval(() => { if (document.visibilityState === 'visible') loadSiteVisits(); }, 10000);
   </script>
 </body>
 </html>

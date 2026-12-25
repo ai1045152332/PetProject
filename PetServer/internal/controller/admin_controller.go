@@ -10,18 +10,24 @@ import (
 
 // AdminController 管理接口控制器（激活码/设备备注等），需登录会话或管理密码
 type AdminController struct {
-	accessSvc  *service.AccessService
-	authSvc    *service.AuthService
-	noteSvc    *service.DeviceNoteService
-	systemSvc  *service.SystemService
-	hbSvc      *service.HeartbeatService
-	metricsSvc *service.MetricsService
-	socialSvc  *service.SocialService // 可 nil：用于后台查看宠物对话
+	accessSvc    *service.AccessService
+	authSvc      *service.AuthService
+	noteSvc      *service.DeviceNoteService
+	systemSvc    *service.SystemService
+	hbSvc        *service.HeartbeatService
+	metricsSvc   *service.MetricsService
+	socialSvc    *service.SocialService // 可 nil：用于后台查看宠物对话
+	siteVisitSvc *service.SiteVisitService
 }
 
 // NewAdminController 创建管理控制器
 func NewAdminController(accessSvc *service.AccessService, authSvc *service.AuthService, noteSvc *service.DeviceNoteService, systemSvc *service.SystemService, hbSvc *service.HeartbeatService, metricsSvc *service.MetricsService, socialSvc *service.SocialService) *AdminController {
 	return &AdminController{accessSvc: accessSvc, authSvc: authSvc, noteSvc: noteSvc, systemSvc: systemSvc, hbSvc: hbSvc, metricsSvc: metricsSvc, socialSvc: socialSvc}
+}
+
+// SetSiteVisits 注入官网访问量级统计服务
+func (c *AdminController) SetSiteVisits(svc *service.SiteVisitService) {
+	c.siteVisitSvc = svc
 }
 
 // authorized 校验管理身份：
@@ -350,6 +356,37 @@ func (c *AdminController) ResetApiMetrics(w http.ResponseWriter, r *http.Request
 	}
 
 	c.metricsSvc.Reset()
+	writeJSON(w, http.StatusOK, Response{Code: 0, Msg: "ok"})
+}
+
+// SiteVisits 处理 GET /api/admin/site-visits：官网访问量级统计（PV/UV/按日趋势）
+func (c *AdminController) SiteVisits(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, Response{Code: 405, Msg: "method not allowed"})
+		return
+	}
+	if !c.authorized(w, r) {
+		return
+	}
+	if c.siteVisitSvc == nil {
+		writeJSON(w, http.StatusOK, Response{Code: 0, Msg: "ok", Data: model.SiteVisitOverview{Days: []model.SiteVisitDay{}}})
+		return
+	}
+	writeJSON(w, http.StatusOK, Response{Code: 0, Msg: "ok", Data: c.siteVisitSvc.Snapshot()})
+}
+
+// ResetSiteVisits 处理 POST /api/admin/site-visits/reset：清零官网访问统计
+func (c *AdminController) ResetSiteVisits(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, Response{Code: 405, Msg: "method not allowed"})
+		return
+	}
+	if !c.authorized(w, r) {
+		return
+	}
+	if c.siteVisitSvc != nil {
+		c.siteVisitSvc.Reset()
+	}
 	writeJSON(w, http.StatusOK, Response{Code: 0, Msg: "ok"})
 }
 

@@ -23,8 +23,18 @@
     #previewImageWrap { display: none; text-align: center; background: #f6f8fa; border-radius: 6px; padding: 12px; }
     #previewImage { max-width: 100%; max-height: 50vh; border-radius: 6px; }
     .file-name-link { cursor: pointer; text-decoration: none; }
+    .file-thumb {
+      width: 40px;
+      height: 40px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #e9ecef;
+      vertical-align: middle;
+      margin-right: 8px;
+      cursor: pointer;
+    }
   </style>
-  <script src="/static/admin-nav.js?v=1"></script>
+  <script src="/static/admin-nav.js?v=2"></script>
 </head>
 <body class="antialiased">
   <div class="page">
@@ -42,7 +52,11 @@
                 <nav class="breadcrumb" id="breadcrumb"></nav>
               </div>
             </div>
-            <div class="col-auto ms-auto">
+            <div class="col-auto ms-auto d-flex align-items-center gap-2">
+              <label class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="imagesOnlyToggle" onchange="toggleImagesOnly(this.checked)" />
+                <span class="form-check-label">仅看图片</span>
+              </label>
               <button class="btn" onclick="loadList()">刷新</button>
             </div>
           </div>
@@ -58,6 +72,7 @@
                 <div class="card-header">
                   <h3 class="card-title" id="previewTitle">文件预览</h3>
                   <div class="card-actions">
+                    <button class="btn btn-sm me-1" id="previewOriginalBtn" style="display:none" onclick="loadOriginalPreview()">查看原图</button>
                     <button class="btn btn-sm" onclick="closePreview()">关闭</button>
                   </div>
                 </div>
@@ -132,6 +147,26 @@
 
     // 当前浏览的相对目录（'' 表示根目录）
     let currentPath = '';
+    let imagesOnly = false;
+    let lastLoadedData = null;
+    let thumbAbortController = null;
+    let thumbObjectURLs = [];
+
+    function toggleImagesOnly(checked) {
+      imagesOnly = !!checked;
+      if (lastLoadedData) renderFiles(lastLoadedData);
+    }
+
+    function clearListThumbs() {
+      if (thumbAbortController) {
+        thumbAbortController.abort();
+        thumbAbortController = null;
+      }
+      for (const blobUrl of thumbObjectURLs) {
+        URL.revokeObjectURL(blobUrl);
+      }
+      thumbObjectURLs = [];
+    }
 
     function joinPath(base, name) {
       return base ? base + '/' + name : name;
@@ -156,69 +191,129 @@
     }
 
     async function loadList() {
-      const listEl = document.getElementById('list');
-      const emptyEl = document.getElementById('empty');
       document.getElementById('status').textContent = '加载中…';
       try {
         const data = await api('/api/admin/files/list?path=' + encodeURIComponent(currentPath));
-        renderBreadcrumb(data.root);
-        const files = data.files || [];
-        listEl.innerHTML = '';
-        emptyEl.style.display = files.length ? 'none' : '';
-        for (const f of files) {
-          const full = joinPath(currentPath, f.name);
-          const tr = document.createElement('tr');
-          let icon = f.isDir ? '📁' : '📄';
-          if (f.sensitive) icon = '🔒';
-          // 敏感文件：不给出预览/下载/删除入口（后端也已拦），仅展示名称
-          let nameCell, actions;
-          if (f.isDir) {
-            nameCell = `<a class="file-name-link" href="javascript:go('${esc(full)}')">${icon} ${esc(f.name)}</a>`;
-            actions = `<button class="btn btn-sm btn-outline-danger" onclick="remove('${esc(full)}','${esc(f.name)}',true)">删除</button>`;
-          } else if (f.sensitive) {
-            nameCell = `<span class="text-secondary">${icon} ${esc(f.name)}</span>
-              <span class="badge bg-red-lt ms-1">已保护·不可预览下载</span>`;
-            actions = '';
-          } else {
-            nameCell = `<span>${icon} <a class="file-name-link" href="javascript:preview('${esc(full)}','${esc(f.name)}')">${esc(f.name)}</a></span>`;
-            actions = `<button class="btn btn-sm" onclick="preview('${esc(full)}','${esc(f.name)}')">预览</button>
-               <button class="btn btn-sm ms-1" onclick="download('${esc(full)}','${esc(f.name)}',this)">下载</button>
-               <button class="btn btn-sm btn-outline-danger ms-1" onclick="remove('${esc(full)}','${esc(f.name)}',false)">删除</button>`;
-          }
-          tr.innerHTML = `
-            <td>${nameCell}</td>
-            <td class="text-secondary">${f.isDir ? '-' : fmtSize(f.size)}</td>
-            <td class="text-secondary">${esc(f.modTime)}</td>
-            <td>${actions}</td>`;
-          listEl.appendChild(tr);
-        }
-        document.getElementById('status').textContent =
-          `共 ${files.length} 项 · 根目录：${data.root}`;
+        lastLoadedData = data;
+        renderFiles(data);
       } catch (e) {
         document.getElementById('status').textContent = '加载失败：' + e.message;
       }
     }
 
+    function renderFiles(data) {
+      clearListThumbs();
+      const listEl = document.getElementById('list');
+      const emptyEl = document.getElementById('empty');
+      renderBreadcrumb(data.root);
+      const allFiles = data.files || [];
+      const files = imagesOnly
+        ? allFiles.filter(entry => entry.isDir || (!entry.sensitive && IMAGE_EXT.test(entry.name)))
+        : allFiles;
+      listEl.innerHTML = '';
+      emptyEl.style.display = files.length ? 'none' : '';
+      const thumbTasks = [];
+      for (const entry of files) {
+        const full = joinPath(currentPath, entry.name);
+        const tr = document.createElement('tr');
+        let icon = entry.isDir ? '📁' : '📄';
+        if (entry.sensitive) icon = '🔒';
+        const isImage = !entry.isDir && !entry.sensitive && IMAGE_EXT.test(entry.name);
+        let nameCell, actions;
+        if (entry.isDir) {
+          nameCell = `<a class="file-name-link" href="javascript:go('${esc(full)}')">${icon} ${esc(entry.name)}</a>`;
+          actions = `<button class="btn btn-sm btn-outline-danger" onclick="remove('${esc(full)}','${esc(entry.name)}',true)">删除</button>`;
+        } else if (entry.sensitive) {
+          nameCell = `<span class="text-secondary">${icon} ${esc(entry.name)}</span>
+            <span class="badge bg-red-lt ms-1">已保护·不可预览下载</span>`;
+          actions = '';
+        } else {
+          const thumbId = isImage ? 'thumb-' + thumbTasks.length : '';
+          const thumbHtml = isImage
+            ? `<img id="${thumbId}" class="file-thumb" alt="" onclick="preview('${esc(full)}','${esc(entry.name)}')" />`
+            : `${icon} `;
+          if (isImage) thumbTasks.push({ id: thumbId, path: full });
+          nameCell = `<span>${thumbHtml}<a class="file-name-link" href="javascript:preview('${esc(full)}','${esc(entry.name)}')">${esc(entry.name)}</a></span>`;
+          actions = `<button class="btn btn-sm" onclick="preview('${esc(full)}','${esc(entry.name)}')">预览</button>
+             <button class="btn btn-sm ms-1" onclick="download('${esc(full)}','${esc(entry.name)}',this)">下载</button>
+             <button class="btn btn-sm btn-outline-danger ms-1" onclick="remove('${esc(full)}','${esc(entry.name)}',false)">删除</button>`;
+        }
+        tr.innerHTML = `
+          <td>${nameCell}</td>
+          <td class="text-secondary">${entry.isDir ? '-' : fmtSize(entry.size)}</td>
+          <td class="text-secondary">${esc(entry.modTime)}</td>
+          <td>${actions}</td>`;
+        listEl.appendChild(tr);
+      }
+      const summary = imagesOnly
+        ? `展示 ${files.length} / ${allFiles.length} 项（仅目录与图片）`
+        : `共 ${files.length} 项`;
+      document.getElementById('status').textContent = `${summary} · 根目录：${data.root}`;
+      if (thumbTasks.length) preloadListThumbs(thumbTasks);
+    }
+
+    async function preloadListThumbs(tasks) {
+      const controller = new AbortController();
+      thumbAbortController = controller;
+      let cursor = 0;
+      const workerCount = Math.min(4, tasks.length);
+      const workers = [];
+      for (let idx = 0; idx < workerCount; idx++) {
+        workers.push((async () => {
+          while (cursor < tasks.length && !controller.signal.aborted) {
+            const task = tasks[cursor++];
+            try {
+              const resp = await fetch('/api/admin/files/thumb?max=160&path=' + encodeURIComponent(task.path), {
+                headers: { 'X-Session-Token': session() },
+                signal: controller.signal
+              });
+              if (!resp.ok) continue;
+              const blob = await resp.blob();
+              if (controller.signal.aborted) return;
+              const imgEl = document.getElementById(task.id);
+              if (!imgEl) continue;
+              const blobUrl = URL.createObjectURL(blob);
+              thumbObjectURLs.push(blobUrl);
+              imgEl.src = blobUrl;
+            } catch (err) {
+              if (controller.signal.aborted) return;
+            }
+          }
+        })());
+      }
+      await Promise.all(workers);
+    }
+
     // 图片按扩展名走二进制预览，其余按文本预览（超出 200 KB 由后端截断）
     const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i;
     let previewImageURL = '';
+    let previewCurrentFull = '';
+    let previewCurrentName = '';
 
     // 收尾上一张图片的 blob URL，避免反复预览泄漏内存
     function resetPreviewImage() {
       document.getElementById('previewImage').removeAttribute('src');
       document.getElementById('previewImageWrap').style.display = 'none';
+      document.getElementById('previewOriginalBtn').style.display = 'none';
       if (previewImageURL) {
         URL.revokeObjectURL(previewImageURL);
         previewImageURL = '';
       }
     }
 
-    async function preview(full, name) {
+    async function loadOriginalPreview() {
+      if (!previewCurrentFull) return;
+      await preview(previewCurrentFull, previewCurrentName, true);
+    }
+
+    async function preview(full, name, useOriginal = false) {
       const card = document.getElementById('previewCard');
       const meta = document.getElementById('previewMeta');
       const body = document.getElementById('previewBody');
+      previewCurrentFull = full;
+      previewCurrentName = name;
       document.getElementById('previewTitle').textContent = name + '（' + full + '）';
-      meta.textContent = '加载中…';
+      meta.textContent = useOriginal ? '加载原图中…' : '加载中…';
       body.textContent = '';
       resetPreviewImage();
       // 必须给具体值：置空会回落到 CSS 的 display:none，看起来就像点击没反应
@@ -226,8 +321,10 @@
       card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       try {
         if (IMAGE_EXT.test(full)) {
-          // 图片走下载接口取二进制再转 blob URL，避免把 PNG 当文本渲染成乱码
-          const resp = await fetch('/api/admin/files/download?path=' + encodeURIComponent(full), {
+          const endpoint = useOriginal
+            ? '/api/admin/files/download?path=' + encodeURIComponent(full)
+            : '/api/admin/files/thumb?max=1200&path=' + encodeURIComponent(full);
+          const resp = await fetch(endpoint, {
             headers: { 'X-Session-Token': session() }
           });
           if (resp.status === 401) {
@@ -244,7 +341,15 @@
           previewImageURL = URL.createObjectURL(blob);
           document.getElementById('previewImage').src = previewImageURL;
           document.getElementById('previewImageWrap').style.display = 'block';
-          meta.textContent = `大小：${fmtSize(blob.size)}`;
+          const compressed = resp.headers.get('X-Thumb-Compressed') === '1';
+          const origBytes = Number(resp.headers.get('X-Thumb-Original-Size') || '0');
+          if (!useOriginal && compressed) {
+            const origLabel = origBytes > 0 ? `原图 ${fmtSize(origBytes)} → ` : '';
+            meta.textContent = `${origLabel}压缩预览 ${fmtSize(blob.size)}`;
+            document.getElementById('previewOriginalBtn').style.display = '';
+          } else {
+            meta.textContent = `原图大小：${fmtSize(blob.size)}`;
+          }
           return;
         }
         const data = await api('/api/admin/files/preview?path=' + encodeURIComponent(full));

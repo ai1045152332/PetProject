@@ -1,8 +1,11 @@
 package controller
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/jpeg"
 	"io"
 	"log"
 	"net/http"
@@ -30,13 +33,16 @@ func (c *CityGridController) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/runs", c.handle(c.runs))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/cells", c.handle(c.cells))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/leaderboard", c.handle(c.leaderboard))
+	mux.HandleFunc("GET "+cityGridAPIPrefix+"/territory", c.handle(c.territory))
+	mux.HandleFunc("POST "+cityGridAPIPrefix+"/profile", c.handle(c.profile))
+	mux.HandleFunc("GET "+cityGridAPIPrefix+"/avatars/{id}", c.handle(c.avatar))
 }
 
 func (c *CityGridController) handle(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if c.svc == nil || !c.svc.Enabled() {
-			writeJSON(w, http.StatusServiceUnavailable, Response{Code: 503, Msg: "城格跑服务尚未配置"})
+			writeJSON(w, http.StatusServiceUnavailable, Response{Code: 503, Msg: "占地服务尚未配置"})
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -94,13 +100,126 @@ func (c *CityGridController) leaderboard(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	q := r.URL.Query()
-	limit, err := cityGridQueryInt(q.Get("limit"), 20)
+	const cityRankLimit = 10
+	limit, err := cityGridQueryInt(q.Get("limit"), cityRankLimit)
 	if err != nil {
 		writeCityGridResult(w, nil, service.ErrCityGridInvalid)
 		return
 	}
-	ranks, err := c.svc.Leaderboard(r.Context(), q.Get("city"), limit)
+	ranks, err := c.svc.Leaderboard(r.Context(), q.Get("city"), min(limit, cityRankLimit))
+	for i := range ranks {
+		ranks[i].AvatarURL = cityGridAvatarURL(ranks[i].PlayerID, ranks[i].AvatarVersion)
+	}
 	writeCityGridResult(w, ranks, err)
+}
+
+func (c *CityGridController) territory(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	city := r.URL.Query().Get("city")
+	if city != model.CityGridBeijing {
+		writeCityGridResult(w, nil, service.ErrCityGridInvalid)
+		return
+	}
+	cells, err := c.svc.CountTerritory(r.Context(), city, playerID)
+	writeCityGridResult(w, map[string]int{"totalCells": cells, "area": cells * model.CityGridCellArea}, err)
+}
+
+func (c *CityGridController) profile(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		var req struct {
+			Nickname string `json:"nickname"`
+		}
+		if decodeCityGridRequest(w, r, 1024, &req) {
+			c.saveProfile(w, r, playerID, req.Nickname, nil)
+		}
+		return
+	}
+	const maxBody = 2 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if err := r.ParseMultipartForm(maxBody); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, Response{Code: 413, Msg: "头像须小于 2 MB"})
+		} else {
+			writeCityGridResult(w, nil, service.ErrCityGridInvalid)
+		}
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	var avatar []byte
+	file, _, err := r.FormFile("avatar")
+	if err == nil {
+		defer file.Close()
+		avatar, err = encodeCityGridAvatar(file)
+	}
+	if err != nil && !errors.Is(err, http.ErrMissingFile) {
+		writeCityGridResult(w, nil, err)
+		return
+	}
+	c.saveProfile(w, r, playerID, r.PostForm.Get("nickname"), avatar)
+}
+
+func (c *CityGridController) saveProfile(w http.ResponseWriter, r *http.Request, playerID int64, nickname string, avatar []byte) {
+	nickname = strings.TrimSpace(nickname)
+	version, err := c.svc.SaveProfile(r.Context(), playerID, nickname, avatar)
+	writeCityGridResult(w, map[string]string{"nickname": nickname, "avatarUrl": cityGridAvatarURL(playerID, version)}, err)
+}
+
+func encodeCityGridAvatar(file io.ReadSeeker) ([]byte, error) {
+	invalid := errors.New("请选择有效的 PNG 或 JPEG 头像")
+	config, format, err := image.DecodeConfig(file)
+	if err != nil || (format != "png" && format != "jpeg") || config.Width <= 0 || config.Height <= 0 || config.Width > 2048 || config.Height > 2048 {
+		return nil, errors.Join(service.ErrCityGridInvalid, invalid)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	src, _, err := image.Decode(file)
+	if err != nil {
+		return nil, errors.Join(service.ErrCityGridInvalid, invalid)
+	}
+	width, height := fitThumbDimensions(config.Width, config.Height, 160)
+	dst := resizeImageBilinearOnWhite(src, width, height)
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, dst, &jpeg.Options{Quality: 85}); err != nil {
+		return nil, err
+	}
+	return encoded.Bytes(), nil
+}
+
+func (c *CityGridController) avatar(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := c.svc.Avatar(r.Context(), id)
+	if err != nil {
+		writeCityGridResult(w, nil, err)
+		return
+	}
+	if len(data) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write(data)
+}
+
+func cityGridAvatarURL(playerID, version int64) string {
+	if version == 0 {
+		return ""
+	}
+	return cityGridAPIPrefix + "/avatars/" + strconv.FormatInt(playerID, 10) + "?v=" + strconv.FormatInt(version, 10)
 }
 
 func (c *CityGridController) player(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -148,7 +267,7 @@ func writeCityGridResult(w http.ResponseWriter, data any, err error) {
 		writeJSON(w, http.StatusOK, Response{Msg: "ok", Data: data})
 		return
 	}
-	status, msg := http.StatusInternalServerError, "城格跑服务暂不可用"
+	status, msg := http.StatusInternalServerError, "占地服务暂不可用"
 	switch {
 	case errors.Is(err, service.ErrCityGridInvalid):
 		status, msg = http.StatusBadRequest, err.Error()

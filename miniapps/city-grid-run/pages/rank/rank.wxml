@@ -1,0 +1,37 @@
+<view class="page">
+  <view class="tabs">
+    <view class="tab {{tab === 'city' ? 'on' : ''}}" data-tab="city" bindtap="switchTab">城市榜</view>
+    <view class="tab {{tab === 'friend' ? 'on' : ''}}" data-tab="friend" bindtap="switchTab">好友榜</view>
+  </view>
+
+  <view class="leaderboard">
+    <view class="leaderboard-header">
+      <view class="leaderboard-title">{{tab === 'city' ? '北京市城市榜' : '好友榜'}}</view>
+      <text class="leaderboard-caption">{{tab === 'city' ? '占地面积 · 前 10 名' : '按占地面积排名'}}</text>
+    </view>
+    <view wx:if="{{rankBoard.podium.length}}" class="rank-podium">
+      <view wx:for="{{rankBoard.podium}}" wx:key="id" class="podium-place podium-place-{{item.rank}}">
+        <view class="podium-frame">
+          <view wx:if="{{item.rank === 1}}" class="podium-crown" aria-hidden="true"></view>
+          <image wx:if="{{item.avatarUrl}}" class="podium-avatar" src="{{item.avatarUrl}}" mode="aspectFill"></image>
+          <view wx:else class="podium-avatar podium-avatar-fallback" style="color:{{item.color}}"></view>
+          <text class="podium-rank">{{item.rank}}</text>
+        </view>
+        <text class="podium-name">{{item.id === 'me' && item.name !== '我' ? item.name + '（我）' : item.name}}</text>
+        <text class="podium-area">{{item.areaText}}</text>
+      </view>
+    </view>
+    <view wx:if="{{rankBoard.rows.length}}" class="rank-list leaderboard-list">
+      <view wx:for="{{rankBoard.rows}}" wx:key="id" class="rank-row {{item.id === 'me' ? 'me' : ''}}">
+        <view class="rank-no">{{item.rank}}</view>
+        <image wx:if="{{item.avatarUrl}}" class="swatch player-avatar" style="border-color:{{item.color}}" src="{{item.avatarUrl}}" mode="aspectFill"></image>
+        <view wx:else class="swatch" style="background:{{item.color}}"></view>
+        <view class="rank-name">{{item.id === 'me' && item.name !== '我' ? item.name + '（我）' : item.name}}</view>
+        <view class="rank-val">{{item.areaText}}</view>
+      </view>
+    </view>
+    <view wx:if="{{status}}" class="leaderboard-notice" bindtap="refresh">{{status}}</view>
+    <button wx:if="{{canLoadMoreFriends}}" class="btn btn-ghost leaderboard-more" bindtap="loadMoreFriends">加载更多</button>
+    <view wx:if="{{testMode}}" class="leaderboard-demo">测试数据</view>
+  </view>
+</view>

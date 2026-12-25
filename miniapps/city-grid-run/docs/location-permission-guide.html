@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小程序定位权限申请指南 · 跑步圈地</title>
+<style>
+* { box-sizing: border-box; }
+body { margin:0; padding:32px 24px 80px; background:#14161c; color:#e6e8ec; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.7; }
+.wrap { max-width:860px; margin:0 auto; }
+h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+.sub { color:#9aa0a6; font-size:13px; margin:0 0 30px; }
+.card { background:#1d2028; border:1px solid #2e323d; border-radius:12px; padding:20px 22px; margin-bottom:18px; }
+.step { display:flex; align-items:center; gap:10px; margin:0 0 14px; }
+.num { width:26px; height:26px; border-radius:7px; background:#2563EB; color:#fff; font-size:13px; font-weight:600; display:flex; align-items:center; justify-content:center; flex:none; }
+h2 { font-size:16px; font-weight:600; margin:0; }
+p { margin:8px 0; font-size:14px; color:#c9cdd4; }
+.hl { background:rgba(37,99,235,0.16); border:1px solid rgba(59,130,246,0.4); border-radius:8px; padding:12px 14px; margin:12px 0; font-size:14px; }
+.hl b { color:#8ab4ff; }
+.warn { background:rgba(185,28,28,0.12); border:1px solid rgba(239,68,68,0.35); border-radius:8px; padding:12px 14px; margin:12px 0; font-size:14px; color:#f0b8b8; }
+.path { font-family:var(--font-sans); background:#12141a; border:1px solid #333844; border-radius:7px; padding:9px 12px; font-size:13px; color:#b9c0ca; margin:8px 0; }
+.boxhead { display:flex; justify-content:space-between; align-items:center; margin:16px 0 7px; }
+.label { font-size:13px; font-weight:600; color:#d7dbe2; }
+.copy { background:#2a2f3a; border:1px solid #3d4350; color:#c9d2df; border-radius:6px; padding:5px 12px; font-size:12px; cursor:pointer; }
+.copy:hover { background:#343a47; }
+pre { margin:0; background:#101218; border:1px solid #2e323d; border-radius:8px; padding:14px; font-size:12.5px; line-height:1.65; color:#c8d3e0; white-space:pre-wrap; word-break:break-word; font-family:"SF Mono",Menlo,Consolas,monospace; }
+ul { margin:8px 0; padding-left:22px; font-size:14px; color:#c9cdd4; }
+li { margin:5px 0; }
+code { background:#2a2f3a; border-radius:4px; padding:1px 5px; font-size:12.5px; color:#9fd0ff; font-family:"SF Mono",Menlo,Consolas,monospace; }
+table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+th,td { text-align:left; padding:8px 10px; border-bottom:1px solid #2e323d; }
+th { color:#9aa0a6; font-weight:500; }
+.no { color:#f87171; }
+.yes { color:#6ee7a8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>小程序定位权限申请指南</h1>
+  <p class="sub">场景：跑步圈地小程序 · 依据微信官方文档与开放类目表整理</p>
+
+  <div class="card" style="border-color:#7f3030">
+    <div class="step"><span class="num" style="background:#B91C1C">!</span><h2>先解决硬门槛：个人主体拿不到定位接口</h2></div>
+    <div class="warn" style="margin-top:0">
+      如果「接口设置」里显示<b>"暂无可申请的接口"</b>或定位接口是灰的，根本原因通常是<b>主体类型</b>：个人主体小程序<b>不支持精确定位 <code>wx.getLocation</code> 和后台定位</b>，微信连申请入口都不会显示。这不是操作或话术问题，换什么理由都没用。
+    </div>
+    <p>要解锁，必须同时满足四个前置条件，缺一不可：</p>
+    <ul style="list-style:none;padding-left:0">
+      <li>① 主体为 <b style="color:#e6e8ec">企业 / 个体工商户</b>（个人主体无解）</li>
+      <li>② 完成 <b style="color:#e6e8ec">微信认证</b>（认证后才开放敏感接口）</li>
+      <li>③ 添加并通过 <b style="color:#e6e8ec">「工具 → 健康管理」</b> 类目审核</li>
+      <li>④ 完成 <b style="color:#e6e8ec">小程序备案</b>（未备案不能发布，也影响接口开通）</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">1</span><h2>最低成本路径：办个体工商户</h2></div>
+    <p>不想注册公司的话，<b style="color:#e6e8ec">个体工商户是最省事的合规主体</b>，营业执照办理简单、很多地区可线上办、几乎零成本。</p>
+    <ul>
+      <li>办营业执照：当地市场监管局 / "一网通办"线上申请，经营范围写与运动/健康相关</li>
+      <li>注意：个体工商户的 <b style="color:#e6e8ec">法人和管理员必须是同一个人</b></li>
+      <li>已有认证公众号的话，可复用资质快速注册小程序，省一次认证费</li>
+      <li>认证费：个体工商户通常有优惠，<b style="color:#e6e8ec">以微信后台实际显示为准</b>（一般在 30–300 元区间）</li>
+    </ul>
+    <div class="hl">
+      <b>换主体后，原来的小程序怎么办？</b><br>
+      个人主体无法直接变更为企业主体。要么用新营业执照<b>重新注册一个小程序</b>（推荐，干净利落），要么走主体变更流程（限制多、不推荐）。代码可以原样迁移。
+    </div>
+    <p class="note">整个解锁流程约 2–5 周，主要耗时在备案（7–25 天，管局审核 5–20 个工作日）。</p>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">2</span><h2>新小程序按这个顺序办</h2></div>
+    <p><b style="color:#e6e8ec">顺序不能乱</b>，每一步都是下一步的前提：</p>
+    <ul>
+      <li><b style="color:#e6e8ec">Step 1</b> 用个体工商户营业执照注册新小程序 → 后台「微信认证」完成认证</li>
+      <li><b style="color:#e6e8ec">Step 2</b> 设置 → 基本设置 → 服务类目 → 添加「工具 → 健康管理」，等审核通过</li>
+      <li><b style="color:#e6e8ec">Step 3</b> 发起小程序备案（后台有入口），管局审核期间保持电话畅通，可能会回访</li>
+      <li><b style="color:#e6e8ec">Step 4</b> 备案通过后，再回到「开发 → 开发管理 → 接口设置」，此时定位接口才会出现，按后面的话术申请</li>
+    </ul>
+    <div class="hl">
+      推荐类目「工具 → 健康管理」的依据：官方对后台定位开放这个类目，应用场景原文是"基于实时地理位置提供身体管理记录等服务"——和跑步记录完全对得上。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">3</span><h2>申请入口</h2></div>
+    <div class="path">mp.weixin.qq.com → 登录小程序后台 → 开发 → 开发管理 → 接口设置</div>
+    <p>在列表里找到这两个接口，分别点「去开通」：</p>
+    <table>
+      <tr><th>接口</th><th>对应能力</th></tr>
+      <tr><td>获取当前的地理位置、速度</td><td><code>wx.getLocation</code> 前台定位</td></tr>
+      <tr><td>后台定位</td><td><code>wx.startLocationUpdateBackground</code> 锁屏后继续记录</td></tr>
+    </table>
+    <p>两个都要申请。只申请前台定位的话，用户一锁屏轨迹就断，跑一圈判不出来。</p>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">4</span><h2>申请理由：可直接复制</h2></div>
+    <div class="warn">
+      重要：申请理由里<b>不要提"圈地""占领别人的地盘""游戏化玩法"</b>。审核看的是必要性和正当性，按"运动记录 / 身体管理"来写，通过率高得多。
+    </div>
+
+    <div class="boxhead"><span class="label">接口一：wx.getLocation</span><button class="copy" onclick="cp(this)">复制</button></div>
+    <pre id="t1">本小程序为户外运动记录工具。用户点击"开始跑步"后，需获取当前地理位置与速度，用于实时绘制运动轨迹、计算跑步里程与配速，并向用户展示本次运动数据。位置信息仅用于本次运动的数据记录与展示，不用于其他目的，不对外公开用户的精确位置，用户可随时停止记录。</pre>
+
+    <div class="boxhead"><span class="label">接口二：后台定位 startLocationUpdateBackground</span><button class="copy" onclick="cp(this)">复制</button></div>
+    <pre id="t2">本小程序提供户外跑步运动记录功能。用户跑步过程中通常会锁屏或将微信切换至后台，若仅能在小程序前台获取位置，运动轨迹会中断，导致里程与轨迹记录不完整，核心功能无法正常使用。因此需要在用户明确点击"开始跑步"并授权后，在后台持续获取位置，用于完整记录本次运动轨迹。用户可随时在小程序内结束运动并停止定位。位置数据仅用于运动轨迹与里程计算，不上传第三方，不对外公开用户精确位置。</pre>
+
+    <p style="margin-top:14px">话术公式：<b style="color:#e6e8ec">具体场景 + 为什么非用不可 + 数据怎么处理</b>。别写"提升用户体验"这种空话。</p>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">5</span><h2>提交材料</h2></div>
+    <ul>
+      <li><b style="color:#e6e8ec">完整操作录屏</b>：从打开小程序 → 点开始跑步 → 锁屏/切后台 → 回到小程序看轨迹，全程录下来，<b style="color:#e6e8ec">画面里要能看到小程序昵称</b>。</li>
+      <li><b style="color:#e6e8ec">场景截图</b>：跑步页、授权弹窗、轨迹结果页，各截一两张。</li>
+      <li><b style="color:#e6e8ec">隐私协议</b>：在《用户隐私保护指引》里明确列出收集地理位置的目的、方式和范围。</li>
+    </ul>
+    <p>审核一般 1–3 个工作日，结果在「接口设置」的状态或「通知中心」看。</p>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">6</span><h2>代码里同步配好</h2></div>
+    <p>接口批了但代码没声明，调用照样失败，而且报错信息很模糊。<code>app.json</code> 加这些：</p>
+    <div class="boxhead"><span class="label">app.json</span><button class="copy" onclick="cp(this)">复制</button></div>
+    <pre id="t3">{
+  "requiredBackgroundModes": ["location"],
+  "requiredPrivateInfos": [
+    "getLocation",
+    "startLocationUpdate",
+    "startLocationUpdateBackground"
+  ],
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于记录你的户外运动轨迹与里程"
+    },
+    "scope.userLocationBackground": {
+      "desc": "跑步时即使锁屏或切换应用，也持续记录运动轨迹"
+    }
+  }
+}</pre>
+    <p style="margin-top:12px"><code>desc</code> 就是授权弹窗里显示的那句话，写清楚用途，用户更愿意点允许。</p>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">7</span><h2>授权节奏（决定用户会不会拒绝）</h2></div>
+    <ul>
+      <li class="no">错误：一进小程序就弹"始终允许获取位置" → 拒绝率极高，且拒绝后很难再弹第二次</li>
+      <li class="yes">正确：进跑步页先要前台定位（用户有心理预期）→ 点"开始跑步"这个明确动作时，再要后台定位</li>
+      <li>调用前用 <code>wx.getSetting</code> 查授权状态，没授权再引导；用户拒绝后引导去 <code>wx.openSetting</code></li>
+      <li>安卓部分机型（如小米）还要在手机设置 → 应用管理 → 微信 → 权限里单独允许位置</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:8px">顺带：地图 Key</h2>
+    <p>小程序用原生 <code>&lt;map&gt;</code> 组件画格子，还要在腾讯位置服务控制台（lbs.qq.com）注册开发者、创建应用拿 Key，然后在微信开发者工具的 <code>project.miniapp.json</code> 里启用 LBS SDK 并填 <code>qmapAPIKey</code>。个人开发者有免费额度，早期够用。</p>
+  </div>
+</div>
+<script>
+function cp(btn) {
+  const text = document.getElementById(btn.parentElement.nextElementSibling.id).textContent;
+  navigator.clipboard.writeText(text).then(function () {
+    btn.textContent = '已复制';
+    setTimeout(function () { btn.textContent = '复制'; }, 1500);
+  });
+}
+</script>
+</body>
+</html>

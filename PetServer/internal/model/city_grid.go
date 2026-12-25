@@ -39,11 +39,13 @@ type CityGridSummary struct {
 }
 
 type CityGridRank struct {
-	Rank     int    `json:"rank"`
-	PlayerID int64  `json:"playerId"`
-	Name     string `json:"name"`
-	Cells    int    `json:"cells"`
-	Area     int    `json:"area"`
+	Rank          int    `json:"rank"`
+	PlayerID      int64  `json:"playerId"`
+	Name          string `json:"name"`
+	Cells         int    `json:"cells"`
+	Area          int    `json:"area"`
+	AvatarURL     string `json:"avatarUrl,omitempty"`
+	AvatarVersion int64  `json:"-"`
 }
 
 type CityGridSession struct {

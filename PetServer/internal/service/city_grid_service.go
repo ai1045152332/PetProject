@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"petserver/internal/model"
 	"petserver/internal/storage"
@@ -30,8 +32,8 @@ const (
 )
 
 var (
-	ErrCityGridInvalid      = errors.New("城格跑请求参数无效")
-	ErrCityGridUnauthorized = errors.New("城格跑登录凭证无效或已过期")
+	ErrCityGridInvalid      = errors.New("占地请求参数无效")
+	ErrCityGridUnauthorized = errors.New("登录凭证无效或已过期")
 	ErrCityGridWeChat       = errors.New("微信登录服务暂不可用")
 	cityGridRunID           = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 )
@@ -132,6 +134,9 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹点须在北京支持范围内并包含时间戳", ErrCityGridInvalid)
 		}
 		if i == 0 {
+			cell := cityGridCellOf(point.Latitude, point.Longitude)
+			seen[cell] = true
+			cells = append(cells, cell)
 			continue
 		}
 		previous := run.Points[i-1]
@@ -187,6 +192,22 @@ func (s *CityGridService) Leaderboard(ctx context.Context, city string, limit in
 		return nil, ErrCityGridInvalid
 	}
 	return s.store.Leaderboard(ctx, city, limit)
+}
+
+func (s *CityGridService) CountTerritory(ctx context.Context, city string, playerID int64) (int, error) {
+	return s.store.CountTerritory(ctx, city, playerID)
+}
+
+func (s *CityGridService) SaveProfile(ctx context.Context, playerID int64, nickname string, avatar []byte) (int64, error) {
+	length := utf8.RuneCountInString(nickname)
+	if length == 0 || length > 32 || strings.ContainsFunc(nickname, unicode.IsControl) {
+		return 0, fmt.Errorf("%w：昵称须为 1 到 32 个字符", ErrCityGridInvalid)
+	}
+	return s.store.SaveProfile(ctx, playerID, nickname, avatar)
+}
+
+func (s *CityGridService) Avatar(ctx context.Context, playerID int64) ([]byte, error) {
+	return s.store.Avatar(ctx, playerID)
 }
 
 func cityGridInBeijing(lat, lng float64) bool {

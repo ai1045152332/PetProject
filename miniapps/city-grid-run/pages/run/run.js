@@ -1,0 +1,801 @@
+const app = getApp();
+const grid = require('../../utils/grid.js');
+const colors = require('../../utils/colors.js');
+const loc = require('../../utils/loc.js');
+const store = require('../../utils/store.js');
+const mock = require('../../utils/mock.js');
+const config = require('../../utils/config.js');
+const api = require('../../utils/api.js');
+
+const MAX_RUN_POINTS = 5000;
+const MAX_RUN_SECONDS = 4 * 60 * 60;
+const MAX_SAMPLE_GAP_MS = 120000;
+
+Page({
+  data: {
+    latitude: grid.ORIGIN.lat,
+    longitude: grid.ORIGIN.lng,
+    scale: 16,
+    polygons: [],
+    polylines: [],
+    distance: 0,
+    gainAreaDisplay: grid.formatArea(0),
+    myAreaDisplay: null,
+    pace: '--',
+    nearbyRate: 0,
+    testMode: false,
+    positionKnown: false,
+    mapMoved: false,
+    canFinish: false,
+    tracking: false,
+    runBtnText: '开始占地',
+    statusText: '准备出发',
+    myColor: '#3B82F6',
+    myColorName: '天空蓝',
+    challengeAreaText: '',
+    mapSubkey: '',
+    showNativeMap: true,
+    viewCells: [],
+    viewLines: [],
+    tab: 'run',
+    rankBoard: { podium: [], rows: [] },
+    canLoadMoreFriends: false,
+    rankStatus: '',
+    mapStatus: '',
+    canDiscardRun: false,
+    needLogin: false,
+    editingProfile: false,
+    avatarPath: '',
+    avatarUrl: '',
+    nickname: '',
+    latestResult: null,
+    shareArea: null,
+    occupiedCells: 0,
+    canShareResult: false,
+    territoryStatus: '',
+    draftNickname: '',
+    authorizing: false,
+    loginError: ''
+  },
+  onLoad(options) {
+    if (options && options.scene === 'challenge' && options.score) {
+      const score = Number(options.score);
+      if (Number.isInteger(score) && score > 0 && score < 1000000) {
+        this.setData({ challengeAreaText: grid.formatArea(score * grid.CELL_AREA_M2).text });
+      }
+    }
+    const key = config.TMAP_SUBKEY;
+    this.setData({ mapSubkey: key && key.indexOf('Please apply') !== 0 ? key : '' });
+    this.initRun(false);
+  },
+  initRun(testMode, startSimulation = true) {
+    this.modeVersion = (this.modeVersion || 0) + 1;
+    this.cells = testMode ? store.getCells(true) : {};
+    this.runPoints = [];
+    this.serverCells = {};
+    this.serverRanks = [];
+    this.friendRankLimit = mock.FRIEND_PAGE_SIZE;
+    this.playerId = null;
+    this.lastCellsRequest = null;
+    this.rankLoading = false;
+    this.shareArea = null;
+    this.territoryLoading = false;
+    this.pendingRun = testMode ? null : store.getPendingRun();
+    this.running = false;
+    this.distance = 0;
+    this.newCells = 0;
+    this.elapsed = 0;
+    this.lastPoint = null;
+    this.lastPointAt = null;
+    this.runPosition = null;
+    this.stopTracking = null;
+    this.summary = null;
+    this.mockRoute = testMode ? loc.createMockRoute(loc.MOCK_START) : null;
+    this.center = testMode ? loc.MOCK_START : { latitude: grid.ORIGIN.lat, longitude: grid.ORIGIN.lng };
+    this.scale = 16;
+    const profile = store.getProfile(false);
+    const needLogin = !testMode && !api.hasAuth();
+    this.setData({
+      testMode, positionKnown: false, mapMoved: false, canFinish: false, tracking: false,
+      showNativeMap: supportsNativeMap(),
+      rankStatus: '', mapStatus: '', canDiscardRun: false,
+      territoryStatus: '',
+      needLogin, editingProfile: false, avatarPath: '', draftNickname: '', loginError: '', authorizing: false,
+      avatarUrl: profile.avatarUrl || '', nickname: profile.nickname || '',
+      distance: 0, pace: '--', runBtnText: '开始占地', statusText: needLogin ? '请先授权登录' : '准备出发'
+    });
+    this.refreshColor();
+    this.refreshLatestResult();
+    this.buildRender();
+    if (testMode) {
+      if (startSimulation) this.prepareTestRun();
+      else this.applyTestOrigin(loc.MOCK_START, false);
+    } else {
+      if (needLogin) return;
+      if (this.pendingRun) this.setData({ runBtnText: '重试上传', statusText: '有一条待上传战绩', canDiscardRun: true });
+      this.locateCurrent(false);
+      if (this.data.tab === 'city') this.loadCityRanks();
+      if (this.data.tab === 'card') this.loadTerritory();
+    }
+  },
+  prepareTestRun() {
+    const version = this.modeVersion;
+    const start = origin => {
+      if (version !== this.modeVersion) return;
+      this.applyTestOrigin(origin, true);
+    };
+    if (typeof wx.getLocation !== 'function') {
+      start(loc.MOCK_START);
+      return;
+    }
+    this.setData({ statusText: '正在获取当前位置' });
+    wx.getLocation({
+      type: 'gcj02',
+      isHighAccuracy: true,
+      success: res => {
+        if (version !== this.modeVersion) return;
+        const valid = res && Number.isFinite(res.latitude) && Number.isFinite(res.longitude) && grid.inCity(res);
+        start(valid ? { latitude: res.latitude, longitude: res.longitude } : loc.MOCK_START);
+      },
+      fail: () => start(loc.MOCK_START)
+    });
+  },
+  applyTestOrigin(origin, shouldStart) {
+    this.mockRoute = loc.createMockRoute(origin);
+    this.center = { latitude: origin.latitude, longitude: origin.longitude };
+    if (Object.keys(this.cells).length === 0) mock.seedNearby(this.cells, origin);
+    this.setData({ positionKnown: true, mapMoved: false });
+    this.buildRender();
+    if (shouldStart) this.startRun();
+  },
+  toggleTestMode() {
+    if (this.summary || this.uploading || this.authorizing) return;
+    if (!this.data.testMode && this.distance > 0 && !this.pendingRun) {
+      toast('请先结束并结算本次占地');
+      return;
+    }
+    this.stopRun();
+    this.initRun(!this.data.testMode);
+  },
+  locateMe() { this.locateCurrent(true); },
+  locateCurrent(notify) {
+    const testMode = this.data.testMode;
+    const version = this.modeVersion;
+    const finish = (pos, fromGps) => {
+      if (this.modeVersion !== version) return;
+      this.center = pos;
+      if (fromGps && !this.runPoints.length) this.runPosition = pos;
+      this.setData({ positionKnown: true, mapMoved: false });
+      this.buildRender();
+      if (!testMode) this.loadNearbyCells(notify);
+      if (notify) toast(fromGps ? '已定位到当前位置' : '已回到当前位置');
+    };
+    if (testMode) {
+      finish(this.runPosition || loc.MOCK_START, false);
+      return;
+    }
+    if (typeof wx.getLocation !== 'function') {
+      if (notify) toast('当前微信版本不支持定位');
+      return;
+    }
+    wx.getLocation({
+      type: 'gcj02',
+      isHighAccuracy: true,
+      success: res => {
+        if (Number.isFinite(res.latitude) && Number.isFinite(res.longitude)) {
+          finish({ latitude: res.latitude, longitude: res.longitude }, true);
+        } else if (notify) toast('暂未获取到当前位置');
+      },
+      fail: () => {
+        if (this.modeVersion !== version) return;
+        if (this.runPosition) finish(this.runPosition, false);
+        else if (notify) toast('定位失败，请检查定位权限');
+      }
+    });
+  },
+  onHide() {
+    if (this.running) {
+      this.wasRunning = true;
+      this.stopRun();
+      this.setData({ tracking: false, statusText: '已暂停' });
+    }
+  },
+  onShow() {
+    if (this.openingResult && this.summary) {
+      this.openingResult = false;
+      this.wasRunning = false;
+      this.initRun(this.data.testMode, false);
+      return;
+    }
+    if (this.wasRunning && !this.summary && !this.running) this.startRun();
+    if (!this.data.testMode) this.loadNearbyCells();
+  },
+  onUnload() {
+    this.modeVersion++;
+    this.stopRun();
+  },
+  refreshColor() {
+    const profile = store.getProfile(this.data.testMode);
+    const color = colors.getColor(profile.colorIndex || 0);
+    this.myColor = color.hex;
+    this.setData({ myColor: color.hex, myColorName: color.name });
+    this.refreshRanks();
+  },
+  switchTab(e) {
+    const tab = e.currentTarget.dataset.tab;
+    if (tab === this.data.tab) return;
+    this.setData({ tab });
+    if (this.data.tab === 'card') {
+      this.refreshLatestResult();
+      this.loadTerritory();
+    }
+    this.refreshRanks();
+    if (!this.data.testMode && this.data.tab === 'city') this.loadCityRanks();
+  },
+  refreshLatestResult() {
+    const { testMode, needLogin } = this.data;
+    const profile = store.getProfile(testMode);
+    this.latestResult = !testMode && needLogin ? null : store.latestRun(testMode, profile.playerId);
+    const run = this.latestResult;
+    this.setData({ latestResult: run ? {
+      distance: run.distance >= 1000 ? (run.distance / 1000).toFixed(2) : run.distance,
+      distanceUnit: run.distance >= 1000 ? 'km' : 'm',
+      time: run.time,
+      newArea: grid.formatArea((run.newCells || 0) * grid.CELL_AREA_M2)
+    } : null });
+    this.setShareArea(this.shareArea);
+  },
+  async loadTerritory() {
+    if (this.data.testMode || this.data.needLogin || this.territoryLoading) return;
+    const version = this.modeVersion;
+    this.territoryLoading = true;
+    this.setShareArea(null);
+    this.setData({ territoryStatus: '正在读取地盘' });
+    try {
+      let area;
+      try {
+        const { result } = await api.territory();
+        area = result.area;
+      } catch (error) {
+        if (error.statusCode !== 404 || version !== this.modeVersion) throw error;
+        const { playerId, result } = await api.leaderboard();
+        const mine = result.find(entry => entry.playerId === playerId);
+        if (!mine) throw error;
+        area = mine.area;
+      }
+      if (version !== this.modeVersion) return;
+      this.setShareArea(area);
+      this.setData({ territoryStatus: area > 0 || this.latestResult ? '' : '占领地盘后即可分享' });
+      this.buildRender();
+    } catch (error) {
+      if (version === this.modeVersion) this.setData({ territoryStatus: '地盘读取失败，点此重试' });
+    } finally {
+      if (version === this.modeVersion) this.territoryLoading = false;
+    }
+  },
+  setShareArea(area) {
+    const enabled = area > 0 || !!this.latestResult;
+    const territory = area == null && this.latestResult ? this.latestResult.area : area;
+    if (this.displayedShareArea !== territory || this.data.canShareResult !== enabled) {
+      this.displayedShareArea = territory;
+      this.setData({
+        shareArea: territory == null ? null : grid.formatArea(territory),
+        occupiedCells: grid.areaToCells(territory),
+        canShareResult: enabled
+      });
+    }
+    this.shareArea = area;
+    if (this.shareMenuEnabled === enabled) return;
+    this.shareMenuEnabled = enabled;
+    if (enabled && typeof wx.showShareMenu === 'function') wx.showShareMenu({ menus: ['shareAppMessage'] });
+    if (!enabled && typeof wx.hideShareMenu === 'function') wx.hideShareMenu();
+  },
+  refreshRanks() {
+    const { tab, testMode } = this.data;
+    if (!testMode) {
+      const ranks = tab === 'city' ? colors.cityRankRows(this.serverRanks, this.playerId, this.myColor) : [];
+      this.setData({ rankBoard: colors.rankSections(ranks), canLoadMoreFriends: false });
+      return;
+    }
+    const profile = store.getProfile(true);
+    const ranks = mock.buildRanks(this.cells, profile.colorIndex || 0, this.friendRankLimit);
+    const entries = (tab === 'friend' ? ranks.friend : ranks.city).map(item => Object.assign({}, item, {
+      areaText: grid.formatArea(item.area).text
+    }));
+    this.setData({ rankBoard: colors.rankSections(entries), canLoadMoreFriends: tab === 'friend' && ranks.hasMoreFriends });
+  },
+  loadMoreFriends() {
+    if (!this.data.testMode || this.data.tab !== 'friend' || !this.data.canLoadMoreFriends) return;
+    this.friendRankLimit += mock.FRIEND_PAGE_SIZE;
+    this.refreshRanks();
+  },
+  async loadCityRanks() {
+    if (this.data.testMode || this.data.needLogin || this.rankLoading) return;
+    const version = this.modeVersion;
+    this.rankLoading = true;
+    this.setData({ rankStatus: '正在加载城市榜' });
+    try {
+      const { playerId, result } = await api.leaderboard();
+      if (version !== this.modeVersion) return;
+      this.applyPlayer(playerId);
+      this.serverRanks = result;
+      this.refreshRanks();
+      this.setData({ rankStatus: result.length ? '' : '暂无城市战绩' });
+      this.buildRender();
+      if (this.shareArea == null && !result.some(entry => entry.playerId === playerId)) this.loadTerritory();
+    } catch (err) {
+      if (version === this.modeVersion) this.setData({ rankStatus: err.message });
+    } finally {
+      if (version === this.modeVersion) this.rankLoading = false;
+    }
+  },
+  applyPlayer(playerId) {
+    if (this.playerId === playerId) return;
+    if (this.playerId != null) this.setShareArea(null);
+    this.playerId = playerId;
+    this.serverCells = {};
+    this.serverRanks = [];
+  },
+  async loadNearbyCells(force = false) {
+    if (this.data.testMode || this.data.needLogin || !grid.inCity(this.center)) return;
+    const position = this.center;
+    const range = grid.visibleRange(position, this.scale);
+    const radius = Math.min(24, range.radius + 2);
+    const previous = this.lastCellsRequest;
+    if (!force && previous && previous.radius === radius && (
+      (Math.abs(previous.row - range.centerRow) <= 2 && Math.abs(previous.col - range.centerCol) <= 2 &&
+        !previous.failed && Date.now() - previous.at < 30000) ||
+      (previous.failed && Date.now() - previous.at < 15000)
+    )) return;
+    const query = { row: range.centerRow, col: range.centerCol, radius, at: Date.now() };
+    this.lastCellsRequest = query;
+    const version = this.modeVersion;
+    try {
+      const { playerId, result } = await api.nearbyCells(position, radius);
+      if (version !== this.modeVersion || this.lastCellsRequest !== query) return;
+      this.applyPlayer(playerId);
+      const cells = {};
+      for (const cell of result) {
+        cells[grid.cellKey(cell.row, cell.col)] = cell.playerId === playerId ? 'me' : String(cell.playerId);
+      }
+      this.serverCells = cells;
+      this.setData({ mapStatus: '' });
+      this.buildRender();
+    } catch (err) {
+      if (version !== this.modeVersion || this.lastCellsRequest !== query) return;
+      query.failed = true;
+      this.setData({ mapStatus: err.message });
+    }
+  },
+  buildRender() {
+    const profile = store.getProfile(this.data.testMode);
+    const cells = this.data.testMode ? this.cells : Object.assign({}, this.serverCells, this.cells);
+    const rivals = this.data.testMode ? mock.RIVALS : Array.from(new Set(Object.values(this.serverCells)))
+      .filter(id => id !== 'me').map(id => ({ id, color: colors.runnerColor(Number(id)) }));
+    const colorMap = colors.buildColorMap(profile.colorIndex || 0, rivals);
+    const built = grid.buildPolygons(cells, this.center, this.scale, colorMap);
+    const polylines = grid.buildGridLines(cells, built.range, this.scale, colorMap);
+    const position = this.runPosition || (this.data.testMode ? loc.MOCK_START : null);
+    const myArea = this.data.testMode ? store.countCells(cells, 'me') * grid.CELL_AREA_M2 : this.confirmedArea();
+    this.setData({
+      latitude: this.center.latitude,
+      longitude: this.center.longitude,
+      scale: this.scale,
+      polygons: built.polygons,
+      polylines,
+      myAreaDisplay: myArea === null ? null : grid.formatArea(myArea),
+      gainAreaDisplay: grid.formatArea(this.newCells * grid.CELL_AREA_M2),
+      nearbyRate: position && (this.data.testMode || grid.inCity(position)) ? calcNearbyRate(cells, position) : null
+    });
+    if (this.data.testMode) {
+      this.setShareArea(myArea);
+      this.refreshRanks();
+    }
+    if (!this.data.showNativeMap) this.buildViewCells(built.polygons, polylines);
+  },
+  confirmedArea() {
+    if (this.shareArea != null) return this.shareArea;
+    const rank = this.serverRanks.find(entry => entry.playerId === this.playerId);
+    if (rank) return rank.area;
+    const latest = this.playerId && store.getRuns(false).find(run => run.playerId === this.playerId);
+    return latest ? latest.area : null;
+  },
+  // 示意图沿用当前定位和地盘，横纵使用同一比例。
+  buildViewCells(polygons, lines) {
+    const spanM = 1000 * Math.pow(2, 16 - this.scale); // 视野横向宽度（米）
+    const vwPerMeter = 100 / spanM; // 100vw 对应 spanM 米
+    const project = point => ({
+      x: (point.longitude - this.center.longitude) * grid.M_PER_DEG_LNG * vwPerMeter,
+      y: (this.center.latitude - point.latitude) * grid.M_PER_DEG_LAT * vwPerMeter
+    });
+    const viewCells = polygons.map((p, i) => {
+      const tl = project(p.points[0]);
+      const br = project(p.points[2]);
+      return {
+        key: i,
+        left: calcCenter(tl.x),
+        top: calcCenter(tl.y),
+        width: (br.x - tl.x).toFixed(6) + 'vw',
+        height: (br.y - tl.y).toFixed(6) + 'vw',
+        bg: hexToRgba(p.fillColor)
+      };
+    });
+    const viewLines = lines.map((line, key) => {
+      const [start, end] = line.points.map(project);
+      const horizontal = start.y === end.y;
+      const thickness = line.width * 0.75 + 'px';
+      return {
+        key,
+        left: calcCenter(start.x),
+        top: calcCenter(start.y),
+        width: horizontal ? (end.x - start.x).toFixed(6) + 'vw' : thickness,
+        height: horizontal ? thickness : (end.y - start.y).toFixed(6) + 'vw',
+        offset: horizontal ? 'translateY(-50%)' : 'translateX(-50%)',
+        bg: hexToRgba(line.color)
+      };
+    });
+    this.setData({ viewCells, viewLines });
+  },
+  toggleRun() {
+    if (this.requireLogin()) return;
+    if (this.uploading || this.openingResult) return;
+    if (this.summary || this.pendingRun || this.running) this.endRun();
+    else this.startRun();
+  },
+  requireLogin() {
+    if (!this.data.needLogin) return false;
+    if (!this.authorizing) toast('请先微信登录');
+    return true;
+  },
+  async loginWithWeChat() {
+    if (!this.data.needLogin || this.data.testMode || this.authorizing) return;
+    const version = this.modeVersion;
+    this.authorizing = true;
+    this.setData({ authorizing: true, loginError: '' });
+    try {
+      const { playerId } = await api.login();
+      if (version !== this.modeVersion) return;
+      const previous = store.getProfile(false);
+      const account = previous.playerId === playerId ? {} : { nickname: '', avatarUrl: '' };
+      const profile = store.saveProfile({ ...account, authorized: true, playerId }, false);
+      this.setData({
+        needLogin: false, nickname: profile.nickname || '', avatarUrl: profile.avatarUrl || '',
+        ...(this.pendingRun ? {
+          statusText: '有一条待上传战绩', runBtnText: '重试上传', canDiscardRun: true
+        } : { statusText: '准备出发' })
+      });
+      this.refreshLatestResult();
+      this.locateCurrent(false);
+      if (this.data.tab === 'card') this.loadTerritory();
+      if (this.data.tab === 'city') this.loadCityRanks();
+      this.buildRender();
+    } catch (err) {
+      if (version === this.modeVersion) this.setData({ loginError: (err && err.message) || '登录失败，请重试' });
+    } finally {
+      this.authorizing = false;
+      if (version === this.modeVersion) this.setData({ authorizing: false });
+    }
+  },
+  openAuthSheet() {
+    if (this.data.needLogin || this.data.testMode || this.authorizing || this.running) return;
+    this.setData({ editingProfile: true, avatarPath: '', draftNickname: this.data.nickname, loginError: '' });
+  },
+  closeProfile() {
+    if (this.authorizing) return;
+    this.setData({ editingProfile: false, avatarPath: '', draftNickname: '', loginError: '' });
+  },
+  onChooseAvatar(e) {
+    const url = e && e.detail && e.detail.avatarUrl;
+    if (url) this.setData({ avatarPath: url, loginError: '' });
+  },
+  async saveRunnerProfile(e) {
+    if (this.authorizing || this.data.testMode || this.data.needLogin || !this.data.editingProfile) return;
+    const nickname = (e.detail.value.nickname || '').trim();
+    const avatarPath = this.data.avatarPath;
+    if (!nickname) {
+      this.setData({ draftNickname: nickname, loginError: '请填写昵称' });
+      return;
+    }
+    const version = this.modeVersion;
+    this.authorizing = true;
+    this.setData({ authorizing: true, draftNickname: nickname, loginError: '' });
+    try {
+      const { playerId } = store.getProfile(false);
+      const saved = await api.saveProfile(nickname, avatarPath, playerId);
+      if (version !== this.modeVersion) return;
+      const profile = store.saveProfile({
+        nickname: saved.nickname,
+        avatarUrl: api.avatarURL(saved.avatarUrl)
+      }, false);
+      this.setData({
+        editingProfile: false, avatarPath: '', draftNickname: '',
+        nickname: profile.nickname, avatarUrl: profile.avatarUrl
+      });
+      toast('资料已保存');
+    } catch (err) {
+      if (version === this.modeVersion) this.setData({ loginError: (err && err.message) || '保存失败，请重试' });
+    } finally {
+      this.authorizing = false;
+      if (version === this.modeVersion) this.setData({ authorizing: false });
+    }
+  },
+  stopRun() {
+    this.running = false;
+    if (this.stopTracking) this.stopTracking();
+    this.stopTracking = null;
+    this.lastPoint = null;
+    this.lastPointAt = null;
+  },
+  startRun() {
+    if (this.requireLogin()) return;
+    if (this.running || this.summary || this.pendingRun) return;
+    this.running = true;
+    this.wasRunning = true;
+    this.setData({
+      tracking: true,
+      runBtnText: '结算',
+      statusText: this.data.testMode ? '模拟定位采点中' : '等待微信定位'
+    });
+    // 已有当前位置时先占下脚下这格，不等首个定位回调
+    if (this.data.testMode && this.runPosition && this.claimHere(this.runPosition)) {
+      this.newCells++;
+      this.buildRender();
+    }
+    const stopTracking = loc.startTracking((pt, simulatedSeconds) => this.onPoint(pt, simulatedSeconds), err => {
+      this.stopRun();
+      this.wasRunning = false;
+      this.setData({ tracking: false, runBtnText: this.data.canFinish ? '继续占地' : '开始占地', statusText: '定位失败' });
+      toast('无法定位，请检查定位权限后重试');
+      console.error('location error', err);
+    }, this.mockRoute);
+    if (this.running) this.stopTracking = stopTracking;
+  },
+  claimHere(pt) {
+    const rc = grid.cellOf(pt.latitude, pt.longitude);
+    if (!this.data.testMode && this.serverCells[grid.cellKey(rc.row, rc.col)] === 'me') return false;
+    return store.claimCell(this.cells, rc.row, rc.col, 'me');
+  },
+  onPoint(pt, simulatedSeconds) {
+    if (!this.running) return;
+    const now = Date.now();
+    const testMode = this.data.testMode;
+    const previous = this.lastPoint;
+    const delta = now - this.lastPointAt;
+    const distance = previous ? grid.distanceMeters(previous, pt) : 0;
+    let segmentStart = !previous;
+    if (!testMode) {
+      if (!grid.inCity(pt)) {
+        this.stopRun();
+        this.wasRunning = false;
+        this.setData({ tracking: false, runBtnText: '开始占地', statusText: '线上占地目前仅支持北京' });
+        toast('当前位置超出北京服务范围');
+        return;
+      }
+      const last = this.runPoints[this.runPoints.length - 1];
+      if (last && now <= last.timestampMs) return;
+      if (previous && delta > MAX_SAMPLE_GAP_MS) segmentStart = true;
+      if (!segmentStart && distance > 12 * delta / 1000) return;
+      if (!segmentStart && this.elapsed + delta / 1000 > MAX_RUN_SECONDS) {
+        this.endRun();
+        return;
+      }
+      const firstPoint = this.runPoints.length === 0;
+      this.runPoints.push({ latitude: pt.latitude, longitude: pt.longitude, timestampMs: now, segmentStart });
+      if ((firstPoint || (!segmentStart && distance > 0.5)) && this.claimHere(pt)) this.newCells++;
+    } else if (this.claimHere(pt)) {
+      this.newCells++;
+    }
+    if (!segmentStart) {
+      this.elapsed += testMode ? simulatedSeconds : delta / 1000;
+      if (testMode || distance > 0.5) this.distance += distance;
+    }
+    this.lastPoint = pt;
+    this.lastPointAt = now;
+    this.runPosition = { latitude: pt.latitude, longitude: pt.longitude };
+    this.center = this.runPosition;
+    this.setData({
+      positionKnown: true,
+      mapMoved: false,
+      canFinish: this.distance >= 1,
+      statusText: this.data.testMode ? '模拟定位采点中' : '前台定位采点中',
+      distance: Math.round(this.distance),
+      pace: this.distance > 5 ? formatPace(this.elapsed / (this.distance / 1000)) : '--'
+    });
+    this.buildRender();
+    if (!testMode) {
+      this.loadNearbyCells();
+      if (this.runPoints.length >= MAX_RUN_POINTS || this.elapsed >= MAX_RUN_SECONDS) this.endRun();
+    }
+  },
+  onRegionChange(e) {
+    if (e.type === 'end' && e.causedBy !== 'update' && e.detail && e.detail.centerLocation) {
+      this.center = e.detail.centerLocation;
+      this.scale = e.detail.scale || this.scale;
+      this.setData({ mapMoved: !!this.runPosition && grid.distanceMeters(this.runPosition, this.center) > 5 });
+      this.buildRender();
+      this.loadNearbyCells();
+    }
+  },
+  onMapError() {
+    if (!this.data.showNativeMap) return;
+    this.center = this.runPosition || this.center;
+    this.setData({ showNativeMap: false, mapMoved: false });
+    this.buildRender();
+    if (!this.data.testMode) toast('底图加载失败，已切换到网格视图');
+  },
+  changeColor() {
+    const profile = store.getProfile(this.data.testMode);
+    const next = ((profile.colorIndex || 0) + 1) % colors.PALETTE.length;
+    store.saveProfile({ colorIndex: next }, this.data.testMode);
+    this.refreshColor();
+    this.buildRender();
+    toast('已换为' + colors.getColor(next).name);
+  },
+  rivalGrab() {
+    if (!this.data.testMode || this.summary) return;
+    const res = mock.grabNearby(this.cells, this.center, 2);
+    this.buildRender();
+    toast(res.who.name + '抢了 ' + res.changed + ' 格');
+  },
+  endRun() {
+    if (this.openingResult || this.uploading) return;
+    if (this.summary) {
+      this.openResult();
+      return;
+    }
+    this.wasRunning = false;
+    this.stopRun();
+    if (this.data.testMode) {
+      this.saveTestRun();
+      this.openResult();
+      return;
+    }
+    if (!this.pendingRun && this.distance < 1) {
+      this.setData({ tracking: false, runBtnText: '开始占地', statusText: '至少移动 1 米后才能结算' });
+      return;
+    }
+    this.uploadRun();
+  },
+  async uploadRun() {
+    if (!this.pendingRun) {
+      this.pendingRun = {
+        run: {
+          runId: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),
+          city: grid.CITY,
+          points: this.runPoints.slice()
+        }
+      };
+    }
+    const pending = this.pendingRun;
+    const version = this.modeVersion;
+    this.uploading = true;
+    this.setData({ tracking: false, canFinish: false, runBtnText: '正在上传', statusText: '正在同步占地战绩', canDiscardRun: false });
+    try {
+      store.savePendingRun(pending);
+      const { playerId, result } = await api.submitRun(pending.run, id => {
+        if (pending.playerId && pending.playerId !== id) throw new Error('请切回提交该战绩时使用的微信账号');
+        if (version !== this.modeVersion) throw new Error('占地页面已关闭');
+        if (!pending.playerId) {
+          pending.playerId = id;
+          store.savePendingRun(pending);
+        }
+      });
+      const summary = Object.assign({}, result, {
+        playerId, testMode: false, cityName: '北京市', color: this.myColor,
+        time: formatTime(new Date(result.settledAtMs))
+      });
+      store.saveSyncedRun(summary);
+      store.clearPendingRun(pending.run.runId);
+      if (version !== this.modeVersion) return;
+      this.pendingRun = null;
+      this.summary = summary;
+      this.setData({ statusText: '已结算', runBtnText: '查看结果' });
+      app.globalData.lastRun = summary;
+      this.refreshLatestResult();
+      this.openResult();
+    } catch (err) {
+      if (version !== this.modeVersion) return;
+      this.setData({ statusText: err.message || '战绩待上传', runBtnText: '重试上传', canDiscardRun: true });
+    } finally {
+      this.uploading = false;
+    }
+  },
+  discardPendingRun() {
+    if (!this.pendingRun || this.uploading || this.data.testMode) return;
+    const pending = this.pendingRun;
+    wx.showModal({
+      title: '清除待上传战绩',
+      content: '清除后将无法再次上传这条本地战绩。',
+      success: ({ confirm }) => {
+        if (!confirm || this.pendingRun !== pending || this.uploading) return;
+        try {
+          store.clearPendingRun(pending.run.runId);
+          this.initRun(false);
+        } catch (err) {
+          toast('清除失败，请重试');
+        }
+      }
+    });
+  },
+  openResult() {
+    this.openingResult = true;
+    wx.navigateTo({
+      url: '/pages/result/result' + (this.data.testMode ? '?mode=test' : ''),
+      fail: () => {
+        this.openingResult = false;
+        toast('结算已保存，请重试打开结果');
+      }
+    });
+  },
+  viewLatestResult() {
+    if (!this.latestResult) return;
+    wx.navigateTo({ url: '/pages/result/result?source=history' + (this.data.testMode ? '&mode=test' : '') });
+  },
+  saveTestRun() {
+    store.saveCells(this.cells, true);
+    const totalCells = store.countCells(this.cells, 'me');
+    const nearbyRate = calcNearbyRate(this.cells, this.runPosition || loc.MOCK_START);
+    const summary = {
+      testMode: true,
+      distance: Math.round(this.distance),
+      durationMs: Math.round(this.elapsed * 1000),
+      newCells: this.newCells,
+      totalCells,
+      area: totalCells * grid.CELL_AREA_M2,
+      nearbyRate,
+      cityName: '北京市',
+      color: this.myColor,
+      time: formatTime(new Date())
+    };
+    this.summary = summary;
+    this.setData({ tracking: false, canFinish: false, statusText: '已结算', runBtnText: '查看结果' });
+    const profile = store.getProfile(true);
+    store.saveProfile({
+      bestCells: Math.max(profile.bestCells || 0, totalCells),
+      totalDistance: (profile.totalDistance || 0) + summary.distance
+    }, true);
+    store.pushRun(summary, true);
+    app.globalData.lastRun = summary;
+    this.refreshLatestResult();
+  },
+  onShareAppMessage() {
+    if (!this.data.needLogin) return app.shareTerritory(this.shareArea, this.data.testMode, this.latestResult);
+  }
+});
+
+// 微信真机/开发者工具提供原生 <map>；WorkBuddy 网页预览容器不提供，改用网格视图兜底
+function supportsNativeMap() {
+  return typeof wx.createSelectorQuery === 'function';
+}
+function calcCenter(offsetVw) {
+  return 'calc(50% ' + (offsetVw >= 0 ? '+ ' : '- ') + Math.abs(offsetVw).toFixed(6) + 'vw)';
+}
+function hexToRgba(hex) {
+  const v = parseInt(hex.slice(1, 7), 16);
+  const a = parseInt(hex.slice(7), 16) / 255;
+  return 'rgba(' + ((v >> 16) & 255) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + a + ')';
+}
+function toast(title) {
+  if (typeof wx.showToast === 'function') wx.showToast({ title, icon: 'none' });
+}
+function formatPace(secondsPerKm) {
+  const totalSeconds = Math.round(secondsPerKm);
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return m + "'" + (s < 10 ? '0' : '') + s + '"';
+}
+function calcNearbyRate(cells, center) {
+  const c = grid.cellOf(center.latitude, center.longitude);
+  const radius = 5; // 周边约 1km×1km
+  let mine = 0;
+  for (let r = c.row - radius; r <= c.row + radius; r++) {
+    for (let col = c.col - radius; col <= c.col + radius; col++) {
+      if (cells[grid.cellKey(r, col)] === 'me') mine++;
+    }
+  }
+  return Math.round(mine * 1000 / ((radius * 2 + 1) ** 2)) / 10;
+}
+function formatTime(d) {
+  const p = n => (n < 10 ? '0' : '') + n;
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}

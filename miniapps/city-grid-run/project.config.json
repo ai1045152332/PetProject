@@ -1,0 +1,19 @@
+{
+  "description": "格子地盘 · 移动占地与测试模式",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "bigPackageSizeSupport": true
+  },
+  "compileType": "miniprogram",
+  "miniprogramRoot": "./",
+  "appid": "wx659d6643b1a06738",
+  "projectname": "city-grid-run",
+  "condition": {}
+}

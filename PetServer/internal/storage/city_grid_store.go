@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS cgr_players (
     id INTEGER PRIMARY KEY,
     openid TEXT NOT NULL UNIQUE
 );
+CREATE TABLE IF NOT EXISTS cgr_profiles (
+    player_id INTEGER PRIMARY KEY REFERENCES cgr_players(id),
+    nickname TEXT NOT NULL,
+    avatar BLOB,
+    avatar_version INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS cgr_sessions (
     token_hash BLOB PRIMARY KEY,
     player_id INTEGER NOT NULL REFERENCES cgr_players(id),
@@ -177,8 +183,11 @@ func (s *CityGridStore) NearbyCells(ctx context.Context, city string, center mod
 }
 
 func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT player_id, count(*) AS cells FROM cgr_cells WHERE city = ?
-		GROUP BY player_id ORDER BY cells DESC, player_id LIMIT ?`, city, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT ranks.player_id, ranks.cells, COALESCE(profiles.nickname, ''), COALESCE(profiles.avatar_version, 0)
+		FROM (SELECT player_id, count(*) AS cells FROM cgr_cells WHERE city = ?
+			GROUP BY player_id ORDER BY cells DESC, player_id LIMIT ?) AS ranks
+		LEFT JOIN cgr_profiles AS profiles ON profiles.player_id = ranks.player_id
+		ORDER BY ranks.cells DESC, ranks.player_id`, city, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -186,13 +195,45 @@ func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int)
 	ranks := make([]model.CityGridRank, 0)
 	for rows.Next() {
 		var rank model.CityGridRank
-		if err := rows.Scan(&rank.PlayerID, &rank.Cells); err != nil {
+		if err := rows.Scan(&rank.PlayerID, &rank.Cells, &rank.Name, &rank.AvatarVersion); err != nil {
 			return nil, err
 		}
 		rank.Rank = len(ranks) + 1
-		rank.Name = fmt.Sprintf("跑者 %d", rank.PlayerID)
+		if rank.Name == "" {
+			rank.Name = fmt.Sprintf("玩家 %d", rank.PlayerID)
+		}
 		rank.Area = rank.Cells * model.CityGridCellArea
 		ranks = append(ranks, rank)
 	}
 	return ranks, rows.Err()
+}
+
+func (s *CityGridStore) CountTerritory(ctx context.Context, city string, playerID int64) (int, error) {
+	var cells int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?`, city, playerID).Scan(&cells)
+	return cells, err
+}
+
+func (s *CityGridStore) SaveProfile(ctx context.Context, playerID int64, nickname string, avatar []byte) (int64, error) {
+	var avatarData any
+	if len(avatar) > 0 {
+		avatarData = avatar
+	}
+	var version int64
+	err := s.db.QueryRowContext(ctx, `INSERT INTO cgr_profiles(player_id, nickname, avatar, avatar_version)
+		VALUES (?, ?, ?, CASE WHEN ? IS NULL THEN 0 ELSE 1 END)
+		ON CONFLICT(player_id) DO UPDATE SET nickname = excluded.nickname,
+		avatar = COALESCE(excluded.avatar, cgr_profiles.avatar),
+		avatar_version = cgr_profiles.avatar_version + excluded.avatar_version
+		RETURNING avatar_version`, playerID, nickname, avatarData, avatarData).Scan(&version)
+	return version, err
+}
+
+func (s *CityGridStore) Avatar(ctx context.Context, playerID int64) ([]byte, error) {
+	var avatar []byte
+	err := s.db.QueryRowContext(ctx, `SELECT avatar FROM cgr_profiles WHERE player_id = ?`, playerID).Scan(&avatar)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return avatar, err
 }

@@ -1,0 +1,47 @@
+<view class="result-page">
+  <view class="result-top">
+    <button class="result-back" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text>返回</button>
+    <view class="result-mode">{{testMode ? '模拟占地' : '户外占地'}}</view>
+    <view wx:if="{{summary.time}}" class="result-time">{{summary.time}}</view>
+  </view>
+
+  <view wx:if="{{canShareRun}}" class="result-scroll">
+    <view class="result-hero" style="border-bottom-color:{{myColor}}">
+      <view class="result-hero-header">
+        <text>我占领了</text>
+        <view class="result-swatch" style="background:{{myColor}}"></view>
+      </view>
+      <view class="result-amount"><text>{{summary.occupiedCells}}</text><text class="result-unit">个格子</text></view>
+      <view class="result-caption">{{summary.newCells > 0 ? '本次新增 ' + summary.newArea.text : '本次没有新占领的格子'}}</view>
+    </view>
+
+    <view class="result-section-title">本次移动</view>
+    <view class="result-metrics">
+      <view class="result-metric">
+        <view class="metric-title">距离</view>
+        <view class="metric-value">{{summary.distance}}<text class="metric-unit">{{summary.distanceUnit}}</text></view>
+      </view>
+      <view class="result-metric">
+        <view class="metric-title">用时</view>
+        <view class="metric-value">{{summary.durationText}}</view>
+      </view>
+      <view class="result-metric">
+        <view class="metric-title">每公里用时</view>
+        <view class="metric-value">{{summary.paceText}}<text wx:if="{{summary.paceText !== '—'}}" class="metric-unit">/km</text></view>
+      </view>
+    </view>
+
+    <view class="result-section-title">地盘</view>
+    <view class="result-territory">
+      <view class="territory-row"><text>累计占领</text><text class="territory-value">{{summary.areaDisplay.text}}</text></view>
+      <view class="territory-row"><text>周边占领率</text><text class="territory-value">{{summary.nearbyRate}}%</text></view>
+      <button class="territory-row result-rank" bindtap="goRank"><text>查看城市榜</text><text aria-hidden="true">›</text></button>
+    </view>
+  </view>
+  <view wx:else class="result-empty">暂无占地记录</view>
+
+  <view class="result-footer">
+    <button wx:if="{{canShareRun}}" class="btn btn-primary" open-type="share">分享战绩</button>
+    <button class="btn btn-ghost" bindtap="goBack">{{fromHistory ? '返回我的' : '返回地图'}}</button>
+  </view>
+</view>

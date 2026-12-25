@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>格子地盘 · 北京</title>
+<script src="https://map.qq.com/api/gljs?v=1.exp&key=W4RBZ-LINEH-J2IDD-W5GWG-6YWT3-EPFUP"></script>
+<style>
+  :root{
+    --ink:#1c1c1e; --sub:#636366; --line:rgba(60,60,67,.13); --soft:#f2f2f7;
+    --accent:#3d82f6; --accent-soft:#edf4ff; --accent-text:#2459ad; --paper:#fff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;min-height:100%;background:var(--soft);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif}
+  .stage{display:flex;gap:28px;align-items:flex-start;justify-content:center;padding:26px;flex-wrap:wrap}
+  .phone{width:390px;height:800px;flex:0 0 390px;border-radius:38px;background:var(--paper);
+    border:1px solid #d5dee9;box-shadow:0 24px 60px rgba(15,23,42,.12);overflow:hidden;
+    display:flex;flex-direction:column;position:relative}
+  .statusbar{height:30px;flex:0 0 30px;background:var(--paper);display:flex;align-items:center;
+    justify-content:space-between;padding:0 22px;font-size:11px;color:#475569;font-weight:600;position:relative;z-index:2}
+  .notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:104px;height:20px;
+    background:#e2e8f0;border-radius:0 0 12px 12px}
+  .map-area{height:370px;flex:0 0 370px;position:relative;background:#e8eef2}
+  #map{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+  #fallbackCanvas{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:0}
+  .city-pill{position:absolute;top:12px;left:12px;z-index:10;display:flex;align-items:center;gap:7px;
+    background:rgba(255,255,255,.94);border:1px solid rgba(15,23,42,.06);border-radius:999px;
+    padding:8px 14px;font-size:13px;font-weight:600;color:var(--ink);
+    box-shadow:0 4px 16px rgba(15,23,42,.08);backdrop-filter:blur(8px)}
+  .city-pill .dot{width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #fff,0 0 0 3px rgba(15,23,42,.12)}
+  .stats-bar{flex:0 0 74px;position:relative;z-index:1;margin-top:-7px;border-radius:16px 16px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--paper);
+    border-bottom:1px solid var(--line);padding:13px 8px 11px}
+  .stat{text-align:center}
+  .stat+.stat{border-left:1px solid var(--line)}
+  .stat b{display:block;font-size:19px;line-height:1.25;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+  .stat-label{display:block;font-size:11px;color:var(--sub);margin-bottom:4px;white-space:nowrap}
+  .stat-unit{margin-left:3px;font-size:10px;font-weight:500;color:var(--sub);letter-spacing:0}
+  .panel{flex:1;display:flex;flex-direction:column;background:var(--soft);padding:12px 16px 20px;min-height:0;overflow-y:auto;scrollbar-width:none}
+  .panel::-webkit-scrollbar{display:none}
+  .tabs{display:flex;gap:3px;background:#e9e9ee;border-radius:10px;padding:3px;margin-bottom:14px}
+  .tab{flex:1;text-align:center;font-size:13px;padding:8px 0;border-radius:7px;color:var(--ink);cursor:pointer;user-select:none}
+  .tab.on{background:var(--paper);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .pane{display:none;flex:1;min-height:0}
+  .pane.on{display:flex;flex-direction:column}
+  .phone-viewport{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  .rank-scroll .phone-viewport{display:block;overflow-y:auto;scrollbar-width:none}
+  .rank-scroll .panel{display:block;min-height:100%;overflow:visible}
+  .rank-scroll .map-area{position:sticky;top:0;z-index:0}
+  .rank-scroll .stats-bar,.rank-scroll .panel{position:relative;z-index:1}
+  .rank-scroll .tabs{position:sticky;top:0;z-index:2;flex-shrink:0}
+  #pane-card{flex:0 0 auto}
+  .actions{display:flex;gap:8px;margin-bottom:14px}
+  .btn{border:0;border-radius:13px;padding:12px 10px;font-size:13.5px;font-weight:600;cursor:pointer;flex:1}
+  .btn-primary{flex:1.6;background:var(--accent);color:#fff}
+  .btn-soft{background:var(--accent-soft);color:var(--accent-text)}
+  .btn:active{opacity:.85}
+  .feature{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;
+    background:var(--paper);margin-bottom:12px}
+  .feature .badge{width:34px;height:34px;border-radius:50%;background:var(--soft);
+    display:flex;align-items:center;justify-content:center;flex:0 0 34px}
+  .map-swatch{width:16px;height:16px;border-radius:50%}
+  .feature b{display:block;font-size:13.5px}
+  .feature span{font-size:11px;color:var(--sub)}
+  .details-group,.rank-list{background:var(--paper);border-radius:14px;overflow:hidden}
+  .details-group{padding:0 13px}
+  .kv{display:flex;justify-content:space-between;font-size:13px;padding:10px 0}
+  .kv+.kv,.rank-row+.rank-row{border-top:1px solid var(--line)}
+  .kv span{color:var(--sub)}
+  .kv b{font-variant-numeric:tabular-nums}
+  .hint{font-size:11px;color:var(--sub);line-height:1.6;margin-top:auto;padding-top:8px}
+  .rank-row{display:flex;align-items:center;gap:9px;padding:11px 12px;font-size:13px}
+  .rank-row.me{background:var(--accent-soft)}
+  .rank-no{width:18px;text-align:center;color:var(--sub);font-weight:700}
+  .swatch{width:12px;height:12px;border-radius:4px;flex:0 0 12px;box-shadow:0 0 0 1px rgba(15,23,42,.12)}
+  .rank-name{flex:1;font-weight:500}
+  .rank-val{font-variant-numeric:tabular-nums;color:#475569;font-size:11.5px}
+  #pane-city,#pane-friend{flex:0 0 auto}
+  .leaderboard-header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 2px 9px}
+  .leaderboard-header h2{font-size:17px;margin:0}.leaderboard-header span{font-size:11px;color:var(--sub)}
+  .leaderboard-demo{margin:7px 2px 0;font-size:11px;color:var(--sub)}
+  .leaderboard-more{flex:none;margin-top:8px}
+  .rank-podium{display:flex;align-items:flex-end;justify-content:center;gap:5px;margin-bottom:9px}
+  .podium-place{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;padding:9px 4px 10px;border:1px solid var(--medal-line);border-radius:12px;background:linear-gradient(180deg,var(--medal-bg),#fff 88%);color:var(--medal-ink)}
+  .podium-place-1{order:2;flex:1.16;padding-top:17px;padding-bottom:12px;--medal-ink:#80510c;--medal-bg:#fff0cc;--medal-line:#ecd8a2;--medal-fill:#f9d67b;--frame-color:#ce8716}
+  .podium-place-2{order:1;--medal-ink:#445c78;--medal-bg:#eaf1fa;--medal-line:#d5e1ef;--medal-fill:#d9e5f3;--frame-color:#8b9eb7}
+  .podium-place-3{order:3;--medal-ink:#814923;--medal-bg:#fff0e5;--medal-line:#efd9ca;--medal-fill:#f6d3b9;--frame-color:#bd805a}
+  .podium-frame{position:relative;width:37px;height:37px;padding:2px;border:1.5px solid var(--frame-color);border-radius:50%;background:linear-gradient(150deg,#fff,var(--medal-fill))}
+  .podium-place-1 .podium-frame{width:45px;height:45px;border-width:2px;box-shadow:0 0 0 1.5px #fff7df}
+  .podium-crown{position:absolute;z-index:1;top:-13px;left:50%;width:23px;height:15px;transform:translateX(-50%) rotate(-9deg);background:linear-gradient(180deg,#fff1a6,#f4ba43 68%,#ce8716);clip-path:polygon(0 25%,27% 54%,50% 0,73% 54%,100% 25%,83% 100%,17% 100%)}
+  .podium-rank{position:absolute;right:-3.5px;bottom:-2px;display:grid;place-items:center;width:15px;height:15px;border:1px solid #fff;border-radius:50%;background:var(--medal-fill);color:var(--medal-ink);font-size:10px;font-weight:800}
+  .podium-avatar{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#fff}
+  .podium-avatar::after{content:"";width:44%;height:44%;border-radius:50%;background:currentColor}
+  .podium-name{max-width:100%;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-size:13px;font-weight:650}
+  .podium-area{margin-top:2px;white-space:nowrap;font-size:11px;font-weight:700}
+  .card-preview{width:100%;border-radius:14px;display:block}
+  .profile-section+.profile-section{margin-top:14px}
+  .profile-section h2{margin:0 2px 7px;font-size:12px;font-weight:600;color:var(--sub)}
+  .profile-card{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:14px;padding:12px;font-size:15px;font-weight:600}
+  .profile-settings .kv{align-items:center;gap:12px}
+  .profile-settings .btn{flex:none;padding:8px 12px}
+  .profile-setting-trailing,.profile-color{display:flex;align-items:center;gap:8px}
+  .profile-share-actions{margin:10px 0 0}
+  .profile-color .map-swatch{display:inline-block;width:12px;height:12px}
+  .profile-avatar{position:relative;width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:var(--accent-soft)}
+  .profile-avatar::before,.profile-avatar::after{content:"";position:absolute;left:50%;transform:translateX(-50%);background:var(--accent)}
+  .profile-avatar::before{top:8px;width:10px;height:10px;border-radius:50%}
+  .profile-avatar::after{bottom:8px;width:18px;height:10px;border-radius:9px 9px 4px 4px}
+  .side{width:360px;flex:0 1 360px;background:var(--paper);border:1px solid #dfe6ef;
+    border-radius:20px;padding:24px;box-shadow:0 12px 36px rgba(15,23,42,.05)}
+  .side h1{margin:0 0 8px;font-size:21px;letter-spacing:-.3px}
+  .side h2{margin:22px 0 8px;font-size:13px;color:#334155;font-weight:700}
+  .side p,.side li{font-size:12.5px;color:var(--sub);margin:6px 0;line-height:1.7}
+  .side ul{padding-left:18px;margin:6px 0}
+  .pill-tag{display:inline-block;background:var(--accent-soft);color:var(--accent-text);border-radius:7px;
+    padding:4px 9px;font-size:11px;margin:2px 4px 2px 0;font-weight:500}
+  .side .btn{margin-top:10px;flex:none;width:auto;padding:9px 14px;font-size:12px}
+  .note{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:11px 13px;
+    font-size:11.5px;color:var(--sub);margin-top:14px;line-height:1.65}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+  .legend span{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sub)}
+  code{background:var(--soft);padding:1px 5px;border-radius:4px;font-size:11px;color:#334155}
+  @media(max-width:840px){.stage{padding:10px;gap:14px}.phone{width:calc(100vw - 20px);max-width:390px;flex-basis:auto;height:780px}.side{width:calc(100vw - 20px);max-width:390px}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><div class="notch"></div><span>北京 · 5G</span></div>
+    <div class="phone-viewport">
+    <div class="map-area">
+      <div id="map"></div>
+      <canvas id="fallbackCanvas"></canvas>
+      <div class="city-pill"><span class="dot" id="myDot"></span><span>北京市</span></div>
+    </div>
+    <div class="stats-bar">
+      <div class="stat"><span class="stat-label">里程</span><b><span id="sDist">0</span><span class="stat-unit">m</span></b></div>
+      <div class="stat"><span class="stat-label">地盘</span><b><span id="sArea">0</span><span class="stat-unit" id="sAreaUnit">m²</span></b></div>
+      <div class="stat"><span class="stat-label">本次新增</span><b><span id="sGain">0</span><span class="stat-unit" id="sGainUnit">m²</span></b></div>
+      <div class="stat"><span class="stat-label">每公里用时</span><b><span id="sPace">--</span><span class="stat-unit" id="sPaceUnit" hidden>/km</span></b></div>
+    </div>
+    <div class="panel">
+      <div class="tabs">
+        <div class="tab on" data-tab="run">占地</div>
+        <div class="tab" data-tab="city">城市榜</div>
+        <div class="tab" data-tab="friend">好友榜</div>
+        <div class="tab" data-tab="card">我的</div>
+      </div>
+      <div class="pane on" id="pane-run">
+        <div class="actions">
+          <button class="btn btn-primary" id="btnRun">开始占地</button>
+          <button class="btn btn-soft" id="btnRival">模拟对手</button>
+        </div>
+        <div class="feature">
+          <div class="badge"><span class="map-swatch" id="mapSwatch"></span></div>
+          <div><b>地图标记</b><span>地盘颜色 <span id="myColorName">天空蓝</span></span></div>
+        </div>
+        <div class="details-group">
+          <div class="kv"><span>当前状态</span><b id="locState">准备出发</b></div>
+          <div class="kv"><span>周边 1km 占领率</span><b id="nearbyRate">0%</b></div>
+        </div>
+      </div>
+      <div class="pane" id="pane-city"><div class="leaderboard-header"><h2>北京市城市榜</h2><span>占地面积 · 前 10 名</span></div><div id="cityRank"></div><div class="leaderboard-demo">测试数据</div></div>
+      <div class="pane" id="pane-friend"><div class="leaderboard-header"><h2>好友榜</h2><span>按占地面积排名</span></div><div id="friendRank"></div><button class="btn btn-soft leaderboard-more" id="btnMoreFriends" hidden>加载更多</button><div class="leaderboard-demo">测试数据</div></div>
+      <div class="pane" id="pane-card">
+        <section class="profile-section">
+          <h2>个人信息</h2>
+          <div class="profile-card"><span class="profile-avatar" aria-hidden="true"></span><span>测试玩家</span></div>
+        </section>
+        <section class="profile-section">
+          <h2>分享战绩</h2>
+          <canvas class="card-preview" id="shareCard" width="500" height="300" aria-label="占地战绩"></canvas>
+          <div class="actions profile-share-actions"><button class="btn btn-primary" id="btnShareResult">分享战绩</button></div>
+          <div class="hint" id="shareStatus" role="status" hidden></div>
+        </section>
+        <section class="profile-section">
+          <h2>设置</h2>
+          <div class="details-group profile-settings">
+            <div class="kv">
+              <b>地图颜色</b>
+              <div class="profile-setting-trailing">
+                <div class="profile-color"><i class="map-swatch" id="profileSwatch" aria-hidden="true"></i><span id="profileColorName">天空蓝</span></div>
+                <button class="btn btn-soft" id="btnColor">换色</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <h1>格子地盘 · 北京</h1>
+    <p>散步、遛弯，经过的格子都能变成你的颜色。你也可以在地图上看看附近玩家的地盘。</p>
+    <div>
+      <span class="pill-tag">每人专属色</span><span class="pill-tag">同城可比</span>
+      <span class="pill-tag">只看附近</span><span class="pill-tag">战绩卡片</span>
+    </div>
+    <h2>试着点这几下</h2>
+    <ul>
+      <li><b>开始占地</b>：模拟玩家沿街区移动，经过的格子会染成你的颜色。</li>
+      <li><b>模拟对手</b>：在附近留下自己的颜色，能直接看到抢地。</li>
+      <li><b>我的 → 地图换色</b>：更换地盘、轨迹和战绩的个人色。</li>
+      <li><b>城市榜 / 好友榜 / 我的</b>：看地盘排行与个人战绩。</li>
+    </ul>
+    <h2>玩家颜色</h2>
+    <div class="legend" id="legend"></div>
+    <div class="note">底图使用合规腾讯地图（代理模式，前端无 Key）。若当前环境加载不到底图，点下方按钮切到示意视图，交互完全一致。</div>
+    <button class="btn btn-soft" id="btnViewSwitch">切换底图 / 示意视图</button>
+    <h2>配套小程序工程</h2>
+    <p>同目录 <code>city-grid-run/</code> 是完整微信小程序源码，可在微信开发者工具中直接导入（无需 AppID / Key），先跑通模拟定位链路，再补真实配置。</p>
+  </aside>
+</div>
+<script>
+(function(){
+  'use strict';
+  // ===== 全域网格（GCJ-02，按坐标实时算，不预生成） =====
+  var ORIGIN = { lat: 39.9042, lng: 116.4074 };
+  var M_PER_DEG_LAT = 111320;
+  var M_PER_DEG_LNG = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
+  var CELL_M = 100;
+  var LAT_STEP = CELL_M / M_PER_DEG_LAT;
+  var LNG_STEP = CELL_M / M_PER_DEG_LNG;
+  var VIEW_RADIUS = 10;
+
+  var PALETTE = [
+    {name:'天空蓝', hex:'#3B82F6'}, {name:'活力橙', hex:'#F97316'},
+    {name:'薄荷绿', hex:'#10B981'}, {name:'紫罗兰', hex:'#A855F7'},
+    {name:'樱花粉', hex:'#EC4899'}, {name:'琥珀黄', hex:'#EAB308'},
+    {name:'青碧色', hex:'#06B6D4'}, {name:'珊瑚红', hex:'#EF4444'}
+  ];
+  var PLAYERS = [
+    {id:'me', name:'我', color:PALETTE[0].hex, cells:0},
+    {id:'p1', name:'阿哲', color:PALETTE[1].hex, cells:0},
+    {id:'p2', name:'小雨', color:PALETTE[2].hex, cells:0},
+    {id:'p3', name:'老王', color:PALETTE[3].hex, cells:0},
+    {id:'p4', name:'Kiki', color:PALETTE[4].hex, cells:0},
+    {id:'p5', name:'大飞', color:PALETTE[5].hex, cells:0}
+  ];
+  var CITY_RANK_EXTRAS = [
+    {name:'晨风', color:'#06B6D4', cells:2}, {name:'小鹿', color:'#EF4444', cells:2},
+    {name:'青禾', color:'#6366F1', cells:1}, {name:'阿麦', color:'#84CC16', cells:1}
+  ];
+  var RANK_PAGE_SIZE = 10;
+  var friendRankLimit = RANK_PAGE_SIZE;
+  var FRIEND_RANK_EXTRAS = ['小满','阿森','晴天','米粒','橙子','阿乐','山茶','白露','七七','小北',
+    '豆包','池鱼','雪球','星河','小宇','暖阳','林林','默默','团子'].map(function(name,i){
+    return {name:name, color:PALETTE[(i+6)%PALETTE.length].hex, cells:19-i};
+  });
+  var byId = {};
+  PLAYERS.forEach(function(p){ byId[p.id] = p; });
+
+  function cellOf(lat, lng){
+    return { row: Math.floor((ORIGIN.lat - lat) / LAT_STEP), col: Math.floor((lng - ORIGIN.lng) / LNG_STEP) };
+  }
+  function cellKey(row, col){ return 'beijing:' + row + ':' + col; }
+  function cellCorners(row, col, rowEnd, colEnd){
+    var latTop = ORIGIN.lat - row * LAT_STEP;
+    var lngLeft = ORIGIN.lng + col * LNG_STEP;
+    var latBottom = ORIGIN.lat - (rowEnd + 1) * LAT_STEP;
+    var lngRight = ORIGIN.lng + (colEnd + 1) * LNG_STEP;
+    return [
+      {lat:latTop, lng:lngLeft},
+      {lat:latTop, lng:lngRight},
+      {lat:latBottom, lng:lngRight},
+      {lat:latBottom, lng:lngLeft}
+    ];
+  }
+  function distMeters(a, b){
+    var dy = (a.lat - b.lat) * M_PER_DEG_LAT;
+    var meanLat = (a.lat + b.lat) / 2 * Math.PI / 180;
+    var dx = (a.lng - b.lng) * M_PER_DEG_LAT * Math.cos(meanLat);
+    return Math.hypot(dx, dy);
+  }
+  function hexToRgba(hex, a){
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n>>16)&255) + ',' + ((n>>8)&255) + ',' + (n&255) + ',' + a + ')';
+  }
+  function fmtArea(cells){
+    var areaM2 = cells * CELL_M * CELL_M;
+    var value = String(areaM2);
+    var unit = 'm²';
+    if (areaM2 >= 1000000) {
+      value = (areaM2 / 1000000).toFixed(2);
+      unit = 'km²';
+    } else if (areaM2 >= 10000) {
+      value = areaM2 / 10000 + ' 万';
+    }
+    return { value: value, unit: unit, text: value + ' ' + unit };
+  }
+
+  // ===== 状态 =====
+  var cells = {};
+  var running = false;
+  var myColorIndex = 0;
+  var distance = 0, gainCells = 0, elapsed = 0;
+  var mockPaceSecondsPerKm = 330;
+  var mockTickMs = 300;
+  var mockTimeScale = 10;
+  var mockStepMeters = mockTickMs * mockTimeScale / mockPaceSecondsPerKm;
+  var center = { lat: 39.9920, lng: 116.3920 };
+  var timer = null;
+  var map = null, polygonLayer = null, gridLayer = null, runnerLayer = null;
+  var useFallback = false;
+  var fc = document.getElementById('fallbackCanvas');
+  var fctx = fc.getContext('2d');
+
+  var routeOffsets = [
+    [0,0],[120,40],[260,60],[380,20],[460,-90],[460,-230],[390,-340],
+    [260,-390],[110,-380],[-30,-330],[-130,-230],[-150,-100],[-100,20]
+  ];
+  var route = routeOffsets.map(function(o){
+    return { lat: center.lat - o[1] / M_PER_DEG_LAT, lng: center.lng + o[0] / M_PER_DEG_LNG };
+  });
+  var routeIdx = 0;
+  var runner = { lat: route[0].lat, lng: route[0].lng };
+
+  function claim(row, col, ownerId, isNewRun){
+    var k = cellKey(row, col);
+    var prev = cells[k];
+    if (prev && prev.owner === ownerId) return false;
+    cells[k] = { row: row, col: col, owner: ownerId };
+    if (ownerId === 'me' && isNewRun) gainCells++;
+    return true;
+  }
+  function seedCells(){
+    var seeds = [
+      {id:'p1', r:1, c:-2, n:5}, {id:'p2', r:-4, c:0, n:5},
+      {id:'p3', r:2, c:3, n:4}, {id:'p4', r:-2, c:-4, n:4},
+      {id:'p5', r:4, c:-1, n:3}
+    ];
+    var base = cellOf(center.lat, center.lng);
+    seeds.forEach(function(s){
+      for (var i=0;i<s.n;i++){
+        claim(base.row + s.r + (i % 3), base.col + s.c + Math.floor(i / 3), s.id, false);
+      }
+    });
+    claim(base.row - 1, base.col, 'me', false);
+    claim(base.row - 1, base.col + 1, 'me', false);
+    claim(base.row, base.col + 1, 'me', false);
+    recount();
+  }
+  function recount(){
+    PLAYERS.forEach(function(p){ p.cells = 0; });
+    Object.keys(cells).forEach(function(k){
+      var p = byId[cells[k].owner];
+      if (p) p.cells++;
+    });
+  }
+
+  // ===== 腾讯地图图层（换色时重建，避免调用不存在的更新接口） =====
+  function layerStyles(){
+    var styles = {};
+    PLAYERS.forEach(function(p){
+      styles[p.id] = new TMap.PolygonStyle({
+        color: hexToRgba(p.color, 0.22),
+        showBorder: false
+      });
+    });
+    return styles;
+  }
+  function gridStyles(){
+    var styles = {
+      empty: new TMap.PolylineStyle({ color:'rgba(100,116,139,0.14)', width:1, borderWidth:0 }),
+      shared: new TMap.PolylineStyle({ color:'rgba(71,85,105,0.65)', width:2, borderWidth:0 })
+    };
+    PLAYERS.forEach(function(p){
+      styles[p.id] = new TMap.PolylineStyle({ color:hexToRgba(p.color, 0.78), width:2, borderWidth:0 });
+    });
+    return styles;
+  }
+  function territoryRects(centerCell){
+    var rectangles = [], previous = new Map();
+    var left = centerCell.col - VIEW_RADIUS, right = centerCell.col + VIEW_RADIUS;
+    for (var row = centerCell.row - VIEW_RADIUS; row <= centerCell.row + VIEW_RADIUS; row++){
+      var current = new Map();
+      var start = left, owner = '';
+      for (var col = left; col <= right + 1; col++){
+        var cell = col <= right ? cells[cellKey(row,col)] : null;
+        var next = cell ? cell.owner : '';
+        if (next === owner) continue;
+        if (owner){
+          var key = start + ':' + (col - 1) + ':' + owner;
+          var rect = previous.get(key);
+          if (rect) rect.rowEnd = row;
+          else {
+            rect = { row:row, col:start, rowEnd:row, colEnd:col-1, owner:owner };
+            rectangles.push(rect);
+          }
+          current.set(key, rect);
+        }
+        start = col; owner = next;
+      }
+      previous = current;
+    }
+    return rectangles;
+  }
+  function gridEdges(centerCell, showEmpty){
+    var edges = [];
+    var top = centerCell.row - VIEW_RADIUS, bottom = centerCell.row + VIEW_RADIUS + 1;
+    var left = centerCell.col - VIEW_RADIUS, right = centerCell.col + VIEW_RADIUS + 1;
+    function ownerAt(row, col){
+      var cell = cells[cellKey(row, col)];
+      return cell ? cell.owner : '';
+    }
+    function styleOf(a, b){
+      if (a === b) return !a && showEmpty ? 'empty' : '';
+      return a && b ? 'shared' : a || b;
+    }
+    function point(row, col){ return { lat:ORIGIN.lat - row * LAT_STEP, lng:ORIGIN.lng + col * LNG_STEP }; }
+    function add(row, col, horizontal, from, to, style){
+      if (!style) return;
+      edges.push({ style:style, points:horizontal ? [point(row,from),point(row,to)] : [point(from,col),point(to,col)] });
+    }
+    for (var row = top; row <= bottom; row++){
+      var start = left, style = '';
+      for (var col = left; col <= right; col++){
+        var next = col < right ? styleOf(ownerAt(row-1,col),ownerAt(row,col)) : '';
+        if (next === style) continue;
+        add(row, 0, true, start, col, style);
+        start = col; style = next;
+      }
+    }
+    for (var col = left; col <= right; col++){
+      var start = top, style = '';
+      for (var row = top; row <= bottom; row++){
+        var next = row < bottom ? styleOf(ownerAt(row,col-1),ownerAt(row,col)) : '';
+        if (next === style) continue;
+        add(0, col, false, start, row, style);
+        start = row; style = next;
+      }
+    }
+    return edges;
+  }
+  function runnerIcon(){
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="10" fill="' +
+      byId.me.color + '" stroke="#ffffff" stroke-width="3.5"/></svg>');
+  }
+  function createLayers(){
+    polygonLayer = new TMap.MultiPolygon({ map: map, styles: layerStyles(), geometries: [] });
+    gridLayer = new TMap.MultiPolyline({
+      map: map,
+      styles: gridStyles(),
+      geometries: []
+    });
+    runnerLayer = new TMap.MultiMarker({
+      map: map,
+      styles: { me: new TMap.MarkerStyle({ width:28, height:28, anchor:{x:14,y:14}, src: runnerIcon() }) },
+      geometries: []
+    });
+  }
+  function destroyLayers(){
+    [polygonLayer, gridLayer, runnerLayer].forEach(function(l){
+      if (l) { try { l.setMap(null); } catch(e){} }
+    });
+    polygonLayer = gridLayer = runnerLayer = null;
+  }
+  function initTMap(){
+    if (typeof TMap === 'undefined') return false;
+    try {
+      map = new TMap.Map('map', {
+        center: new TMap.LatLng(center.lat, center.lng),
+        zoom: 16, pitch: 0, rotation: 0, showControl: true
+      });
+      createLayers();
+      map.on('regionchange', render);
+      return true;
+    } catch(e){
+      console.warn('TMap init failed', e);
+      return false;
+    }
+  }
+  function renderTMap(){
+    if (!polygonLayer) return;
+    var focus = map.getCenter();
+    var c = cellOf(focus.lat, focus.lng);
+    polygonLayer.setGeometries(territoryRects(c).map(function(rect){
+      return { id:cellKey(rect.row, rect.col), styleId:rect.owner,
+        paths:cellCorners(rect.row, rect.col, rect.rowEnd, rect.colEnd).map(function(pt){ return new TMap.LatLng(pt.lat, pt.lng); }) };
+    }));
+
+    gridLayer.setGeometries(gridEdges(c, map.getZoom() >= 16).map(function(edge, index){
+      return { id:'edge'+index, styleId:edge.style, paths:edge.points.map(function(pt){ return new TMap.LatLng(pt.lat, pt.lng); }) };
+    }));
+    runnerLayer.setGeometries([{ id:'runner', styleId:'me', position: new TMap.LatLng(runner.lat, runner.lng) }]);
+  }
+
+  // ===== 兜底示意视图 =====
+  function resizeFallback(){
+    var r = fc.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    fc.width = Math.round(r.width * dpr);
+    fc.height = Math.round(r.height * dpr);
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function project(pt, w, h, ppm){
+    return {
+      x: w/2 + (pt.lng - center.lng) * M_PER_DEG_LNG * ppm,
+      y: h/2 - (pt.lat - center.lat) * M_PER_DEG_LAT * ppm
+    };
+  }
+  function renderFallback(){
+    var r = fc.getBoundingClientRect(), w = r.width, h = r.height;
+    if (!w || !h) return;
+    var ppm = 1.25;
+    fctx.fillStyle = '#edf2f6'; fctx.fillRect(0,0,w,h);
+    fctx.strokeStyle = '#dfe6ee'; fctx.lineWidth = 10;
+    for (var gx = -2; gx <= 6; gx++){
+      var x = w/2 + gx * 220 * ppm;
+      fctx.beginPath(); fctx.moveTo(x,0); fctx.lineTo(x,h); fctx.stroke();
+    }
+    for (var gy = -2; gy <= 6; gy++){
+      var y = h/2 + gy * 220 * ppm;
+      fctx.beginPath(); fctx.moveTo(0,y); fctx.lineTo(w,y); fctx.stroke();
+    }
+    fctx.fillStyle = '#dcebd9';
+    fctx.fillRect(w/2 - 260*ppm, h/2 - 200*ppm, 320*ppm, 260*ppm);
+    var c = cellOf(center.lat, center.lng);
+    territoryRects(c).forEach(function(rect){
+      var corners = cellCorners(rect.row, rect.col, rect.rowEnd, rect.colEnd).map(function(pt){ return project(pt, w, h, ppm); });
+      fctx.beginPath();
+      fctx.moveTo(corners[0].x, corners[0].y);
+      for (var i=1;i<4;i++) fctx.lineTo(corners[i].x, corners[i].y);
+      fctx.closePath();
+      fctx.fillStyle = hexToRgba(byId[rect.owner].color, 0.22);
+      fctx.fill();
+    });
+    gridEdges(c, true).forEach(function(edge){
+      var a = project(edge.points[0], w, h, ppm), b = project(edge.points[1], w, h, ppm);
+      var player = byId[edge.style];
+      fctx.strokeStyle = player ? hexToRgba(player.color, 0.78) :
+        edge.style === 'shared' ? 'rgba(71,85,105,0.65)' : 'rgba(100,116,139,0.14)';
+      fctx.lineWidth = edge.style === 'empty' ? 0.75 : 1.5;
+      fctx.lineCap = 'round';
+      fctx.beginPath();
+      fctx.moveTo(a.x, a.y);
+      fctx.lineTo(b.x, b.y);
+      fctx.stroke();
+    });
+    var me = project(runner, w, h, ppm);
+    fctx.beginPath(); fctx.arc(me.x, me.y, 9, 0, Math.PI*2);
+    fctx.fillStyle = byId.me.color; fctx.fill();
+    fctx.lineWidth = 3; fctx.strokeStyle = '#fff'; fctx.stroke();
+  }
+  function render(){
+    if (useFallback) renderFallback(); else renderTMap();
+    updateStats();
+    renderRanks();
+    drawShareCard();
+  }
+
+  // ===== 模拟移动 =====
+  function step(){
+    if (!running) return;
+    var target = route[(routeIdx + 1) % route.length];
+    var previous = runner;
+    var d = distMeters(previous, target);
+    if (d <= mockStepMeters){
+      runner = { lat: target.lat, lng: target.lng };
+      routeIdx = (routeIdx + 1) % route.length;
+    } else {
+      var t = mockStepMeters / d;
+      runner = { lat: runner.lat + (target.lat - runner.lat) * t,
+                 lng: runner.lng + (target.lng - runner.lng) * t };
+    }
+    var traveled = distMeters(previous, runner);
+    distance += traveled;
+    elapsed += traveled * mockPaceSecondsPerKm / 1000;
+    center = { lat: runner.lat, lng: runner.lng };
+    var rc = cellOf(runner.lat, runner.lng);
+    claim(rc.row, rc.col, 'me', true);
+    recount();
+    if (map && !useFallback){
+      try { map.setCenter(new TMap.LatLng(center.lat, center.lng)); } catch(e){}
+    }
+    render();
+  }
+  function rivalStep(){
+    var c = cellOf(center.lat, center.lng);
+    var rivals = ['p1','p2','p3','p4','p5'];
+    var who = rivals[Math.floor(Math.random()*rivals.length)];
+    for (var i=0;i<2;i++){
+      claim(c.row + Math.floor(Math.random()*9) - 4, c.col + Math.floor(Math.random()*9) - 4, who, false);
+    }
+    recount();
+    render();
+  }
+
+  // ===== UI =====
+  function updateStats(){
+    document.getElementById('sDist').textContent = Math.round(distance);
+    var gain = fmtArea(gainCells);
+    var area = fmtArea(byId.me.cells);
+    document.getElementById('sGain').textContent = gain.value;
+    document.getElementById('sGainUnit').textContent = gain.unit;
+    document.getElementById('sArea').textContent = area.value;
+    document.getElementById('sAreaUnit').textContent = area.unit;
+    var pace = distance > 0 ? (elapsed / (distance / 1000)) : 0;
+    document.getElementById('sPace').textContent = pace > 0 ? formatPace(pace) : '--';
+    document.getElementById('sPaceUnit').hidden = !(pace > 0);
+    document.getElementById('locState').textContent = running ? '移动中 · 实时占地' : (distance > 0 ? '已暂停' : '准备出发');
+    document.getElementById('nearbyRate').textContent = nearbyRate() + '%';
+  }
+  function nearbyRate(){
+    var c = cellOf(center.lat, center.lng), radius = 5, mine = 0;
+    for (var r = c.row - radius; r <= c.row + radius; r++){
+      for (var col = c.col - radius; col <= c.col + radius; col++){
+        var cell = cells[cellKey(r, col)];
+        if (cell && cell.owner === 'me') mine++;
+      }
+    }
+    return Math.round(mine * 100 / ((radius*2+1)*(radius*2+1)) * 10) / 10;
+  }
+  function formatPace(secondsPerKm){
+    var totalSeconds = Math.round(secondsPerKm);
+    var m = Math.floor(totalSeconds / 60), s = totalSeconds % 60;
+    return m + "'" + (s < 10 ? '0' : '') + s + '"';
+  }
+  function rankHtml(list, limit){
+    var sorted = list.slice().sort(function(a,b){ return b.cells - a.cells; }).slice(0,limit);
+    var podium = sorted.slice(0,3).map(function(p,i){
+      return '<div class="podium-place podium-place-' + (i+1) + '">' +
+        '<div class="podium-frame">' + (i === 0 ? '<span class="podium-crown" aria-hidden="true"></span>' : '') +
+        '<span class="podium-avatar" style="color:' + p.color + '"></span>' +
+        '<span class="podium-rank">' + (i+1) + '</span></div>' +
+        '<span class="podium-name">' + p.name + '</span>' +
+        '<span class="podium-area">' + fmtArea(p.cells).text + '</span></div>';
+    }).join('');
+    var rows = sorted.slice(3).map(function(p, i){
+      return '<div class="rank-row ' + (p.id === 'me' ? 'me' : '') + '">' +
+        '<div class="rank-no">' + (i+4) + '</div>' +
+        '<span class="swatch" style="background:' + p.color + '"></span>' +
+        '<div class="rank-name">' + p.name + '</div>' +
+        '<div class="rank-val">' + fmtArea(p.cells).text + '</div>' +
+        '</div>';
+    }).join('');
+    return '<div class="rank-podium">' + podium + '</div>' + (rows ? '<div class="rank-list">' + rows + '</div>' : '');
+  }
+  function renderRanks(){
+    document.getElementById('cityRank').innerHTML = rankHtml(PLAYERS.concat(CITY_RANK_EXTRAS), RANK_PAGE_SIZE);
+    var friends = PLAYERS.filter(function(p){ return p.id === 'me' || p.id === 'p1' || p.id === 'p2' || p.id === 'p4'; }).concat(FRIEND_RANK_EXTRAS);
+    document.getElementById('friendRank').innerHTML = rankHtml(friends, friendRankLimit);
+    document.getElementById('btnMoreFriends').hidden = friends.length <= friendRankLimit;
+  }
+  function drawShareCard(){
+    var cv = document.getElementById('shareCard');
+    var g = cv.getContext('2d');
+    var color = byId.me.color;
+    var gain = fmtArea(gainCells);
+    var distanceText = distance >= 1000 ? (distance / 1000).toFixed(2) + ' km' : Math.round(distance) + ' m';
+    var area = fmtArea(byId.me.cells).text;
+    var font = ' -apple-system,"PingFang SC",sans-serif';
+    g.fillStyle = '#101b2e'; g.fillRect(0,0,cv.width,cv.height);
+    g.fillStyle = color; g.fillRect(0,0,cv.width,5);
+    g.fillStyle = '#fff'; g.font = 'bold 25px' + font;
+    g.fillText('占地战绩', 30, 49);
+
+    var size = 28, gridLeft = 383, gridTop = 67;
+    g.strokeStyle = hexToRgba(color, .34); g.lineWidth = 1;
+    g.beginPath();
+    for (var i = 0; i <= 3; i++) {
+      g.moveTo(gridLeft + i * size, gridTop);
+      g.lineTo(gridLeft + i * size, gridTop + 3 * size);
+      g.moveTo(gridLeft, gridTop + i * size);
+      g.lineTo(gridLeft + 3 * size, gridTop + i * size);
+    }
+    g.stroke();
+    g.fillStyle = hexToRgba(color, .25);
+    g.fillRect(gridLeft + size,gridTop + size,size * 2,size);
+    g.fillRect(gridLeft + size,gridTop + size * 2,size,size);
+
+    g.fillStyle = '#acbad0'; g.font = '20px' + font;
+    g.fillText('我占领了', 30, 98);
+    var occupiedCells = String(byId.me.cells);
+    g.fillStyle = '#fff'; g.font = 'bold 54px' + font;
+    g.fillText(occupiedCells,30,158,250);
+    var unitX = 30 + Math.min(g.measureText(occupiedCells).width, 250) + 8;
+    g.fillStyle = '#c1cde0'; g.font = 'bold 24px' + font;
+    g.fillText('个格子',unitX,158);
+    g.font = '17px' + font;
+    g.fillText('本次新增 ' + gain.text,30,182);
+
+    g.strokeStyle = 'rgba(255,255,255,.16)'; g.beginPath();
+    g.moveTo(30,195); g.lineTo(470,195); g.moveTo(250,214); g.lineTo(250,274); g.stroke();
+    g.fillStyle = '#acbad0'; g.font = '19px' + font;
+    g.fillText('移动距离',30,230); g.fillText('累计地盘',274,230);
+    g.fillStyle = '#fff'; g.font = 'bold 28px' + font;
+    g.fillText(distanceText,30,267,207); g.fillText(area,274,267,196);
+  }
+  function refreshColorUI(){
+    byId.me.color = PALETTE[myColorIndex].hex;
+    document.getElementById('myColorName').textContent = PALETTE[myColorIndex].name;
+    document.getElementById('profileColorName').textContent = PALETTE[myColorIndex].name;
+    document.getElementById('mapSwatch').style.background = byId.me.color;
+    document.getElementById('profileSwatch').style.background = byId.me.color;
+    if (map && !useFallback){
+      destroyLayers();
+      createLayers();
+    }
+    render();
+  }
+
+  document.querySelectorAll('.tab').forEach(function(el){
+    el.addEventListener('click', function(){
+      document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('on'); });
+      document.querySelectorAll('.pane').forEach(function(p){ p.classList.remove('on'); });
+      el.classList.add('on');
+      var phone = el.closest('.phone');
+      phone.classList.toggle('rank-scroll', el.dataset.tab === 'city' || el.dataset.tab === 'friend');
+      phone.querySelector('.phone-viewport').scrollTop = 0;
+      phone.querySelector('.panel').scrollTop = 0;
+      document.getElementById('pane-' + el.dataset.tab).classList.add('on');
+      if (el.dataset.tab === 'card') drawShareCard();
+    });
+  });
+  document.getElementById('btnRun').addEventListener('click', function(){
+    running = !running;
+    this.textContent = running ? '暂停占地' : (distance > 0 ? '继续占地' : '开始占地');
+    if (running){ clearInterval(timer); timer = setInterval(step, mockTickMs); }
+    else clearInterval(timer);
+    render();
+  });
+  document.getElementById('btnColor').addEventListener('click', function(){
+    myColorIndex = (myColorIndex + 1) % PALETTE.length;
+    refreshColorUI();
+  });
+  document.getElementById('btnRival').addEventListener('click', rivalStep);
+  document.getElementById('btnMoreFriends').addEventListener('click', function(){
+    friendRankLimit += RANK_PAGE_SIZE;
+    renderRanks();
+  });
+  document.getElementById('btnShareResult').addEventListener('click', async function(){
+    var text = '我占领了 ' + byId.me.cells + ' 个格子 · 格子地盘';
+    var status = document.getElementById('shareStatus');
+    status.hidden = false;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title:'格子地盘 · 占地战绩', text:text });
+        status.hidden = true;
+      } else {
+        await navigator.clipboard.writeText(text);
+        status.textContent = '战绩已复制';
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') status.hidden = true;
+      else status.textContent = text;
+    }
+  });
+  document.getElementById('btnViewSwitch').addEventListener('click', function(){
+    useFallback = !useFallback;
+    document.getElementById('map').style.display = useFallback ? 'none' : 'block';
+    fc.style.display = useFallback ? 'block' : 'none';
+    if (useFallback) resizeFallback();
+    render();
+  });
+
+  document.getElementById('legend').innerHTML = PLAYERS.map(function(p){
+    return '<span><i class="swatch" style="background:' + p.color + '"></i>' + p.name + '</span>';
+  }).join('');
+
+  seedCells();
+  if (!initTMap()){
+    useFallback = true;
+    fc.style.display = 'block';
+    document.getElementById('map').style.display = 'none';
+    resizeFallback();
+    window.addEventListener('resize', resizeFallback);
+  }
+  refreshColorUI();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<view class="page">
+  <view class="hero">
+    <view class="row">
+      <view>
+        <view class="brand">格子地盘</view>
+        <view class="muted">走过的地方，留下你的颜色</view>
+      </view>
+      <view class="city-tag">{{cityName}}</view>
+    </view>
+    <view class="challenge" wx:if="{{challengeAreaText}}">好友挑战：在北京占领 {{challengeAreaText}} 的地盘，超越 TA</view>
+  </view>
+
+  <view class="card">
+    <view class="row">
+      <view class="muted">我的地盘</view>
+      <view class="muted">定位：{{locState}}</view>
+    </view>
+    <view class="row" style="margin-top:16rpx">
+      <view>
+        <view class="big">{{myAreaDisplay.value}}</view>
+        <view class="muted">累计占地 {{myAreaDisplay.unit}}</view>
+      </view>
+      <view class="color-box">
+        <view class="color-dot" style="background:{{myColor}}"></view>
+        <view class="muted">{{myColorName}}</view>
+      </view>
+    </view>
+    <view class="row" style="margin-top:20rpx">
+      <view class="muted">历史最佳 {{bestAreaText}}</view>
+      <view class="muted">累计里程 {{totalDistance}} m</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">开始占地</view>
+    <view class="hint">目前支持在北京移动占地。开始占地后，小程序会在前台记录位置。</view>
+    <button class="btn btn-primary" style="margin-top:20rpx" bindtap="goRun">开始占地</button>
+    <view class="btn-row">
+      <button class="btn btn-ghost" bindtap="goCityRank">城市榜</button>
+      <button class="btn btn-ghost" bindtap="goFriendRank">好友榜</button>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">关于地盘</view>
+    <view class="hint">· 经过的格子会留下你的颜色，也能看到附近其他玩家的地盘。</view>
+    <view class="hint">· 榜单按地盘面积排，结算附周边 1km 占领率。</view>
+    <view class="hint">· 结算时上传定位点计算里程与占地，服务端保存结算结果和格子归属。</view>
+  </view>
+</view>

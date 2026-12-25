@@ -1,0 +1,51 @@
+<view class="page">
+  <view class="hero">
+    <view class="row">
+      <view>
+        <view class="brand">城格跑</view>
+        <view class="muted">跑过的地方，留下你的专属色</view>
+      </view>
+      <view class="city-tag">{{cityName}}</view>
+    </view>
+    <view class="challenge" wx:if="{{challengeArea}}">好友挑战：跑出 {{challengeArea}} m² 的地盘，来北京市超越 TA</view>
+  </view>
+
+  <view class="card">
+    <view class="row">
+      <view class="muted">我的地盘</view>
+      <view class="muted">定位：{{locState}}</view>
+    </view>
+    <view class="row" style="margin-top:16rpx">
+      <view>
+        <view class="big">{{myArea}}</view>
+        <view class="muted">累计占地 m²</view>
+      </view>
+      <view class="color-box">
+        <view class="color-dot" style="background:{{myColor}}"></view>
+        <view class="muted">{{myColorName}}</view>
+      </view>
+    </view>
+    <view class="row" style="margin-top:20rpx">
+      <view class="muted">历史最佳 {{bestArea}} m²</view>
+      <view class="muted">累计里程 {{totalDistance}} m</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">开始跑步</view>
+    <view class="hint">首次进入按定位锁定城市，跑步与占地都发生在这座城市；支持手动切换城市，各城数据独立。当前为模拟定位版，前台持续采点。</view>
+    <button class="btn" style="margin-top:20rpx" bindtap="goRun">开始跑步占格</button>
+    <view class="btn-row">
+      <button class="btn btn-ghost" bindtap="goCityRank">城市榜</button>
+      <button class="btn btn-ghost" bindtap="goFriendRank">同城好友榜</button>
+      <button class="btn btn-ghost" bindtap="changeColor">换专属色</button>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">关于地盘</view>
+    <view class="hint">· 跑过的地方会留下你的专属色，同城好友的颜色也能在附近看到。</view>
+    <view class="hint">· 榜单按地盘面积排，结算附周边 1km 占领率。</view>
+    <view class="hint">· 位置信息仅用于本城占地与同城榜单，个人轨迹只本地私密存储。</view>
+  </view>
+</view>

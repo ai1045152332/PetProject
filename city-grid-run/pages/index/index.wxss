@@ -1,0 +1,29 @@
+.hero { padding: 12rpx 4rpx 28rpx; }
+.brand { font-size: 52rpx; font-weight: 800; letter-spacing: 1rpx; color: #0f172a; }
+.city-tag {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1rpx solid #dbeafe;
+  border-radius: 999rpx;
+  padding: 10rpx 22rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+.challenge {
+  margin-top: 18rpx;
+  background: #fffbeb;
+  color: #b45309;
+  border: 1rpx solid #fde68a;
+  border-radius: 18rpx;
+  padding: 16rpx 20rpx;
+  font-size: 24rpx;
+}
+.color-box { text-align: center; }
+.color-dot {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  border: 4rpx solid #ffffff;
+  box-shadow: 0 0 0 1rpx rgba(15,23,42,0.12);
+  margin: 0 auto 8rpx;
+}

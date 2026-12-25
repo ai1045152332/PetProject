@@ -1,0 +1,40 @@
+.metrics {
+  display: flex;
+  margin-top: 22rpx;
+  background: #f8fafc;
+  border: 1rpx solid #e6ecf3;
+  border-radius: 20rpx;
+  padding: 20rpx 0;
+}
+.metric { flex: 1; text-align: center; }
+.m-num { font-size: 36rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rate { color: #fbbf24; font-size: 34rpx; font-weight: 700; }
+.share-card {
+  width: 100%;
+  border-radius: 20rpx;
+  overflow: hidden;
+  border-top: 10rpx solid #3b82f6;
+  box-shadow: 0 10rpx 30rpx rgba(15,23,42,0.1);
+  background: #0f172a;
+}
+.share-top {
+  padding: 28rpx 28rpx 24rpx;
+  background: rgba(59,130,246,0.28);
+  position: relative;
+}
+.share-title { font-size: 30rpx; font-weight: 700; color: #ffffff; }
+.share-sub { font-size: 20rpx; color: #cbd5e1; margin-top: 8rpx; }
+.share-dot {
+  position: absolute;
+  right: 28rpx;
+  top: 30rpx;
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4rpx #ffffff;
+}
+.share-body { padding: 24rpx 28rpx 30rpx; }
+.share-label { font-size: 21rpx; color: #94a3b8; }
+.share-big { font-size: 52rpx; font-weight: 700; color: #ffffff; margin: 10rpx 0; }
+.share-meta { font-size: 20rpx; color: #cbd5e1; }
+.share-cta { font-size: 20rpx; color: #fbbf24; margin-top: 20rpx; }

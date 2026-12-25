@@ -1,0 +1,24 @@
+{
+  "pages": [
+    "pages/run/run",
+    "pages/index/index",
+    "pages/result/result",
+    "pages/rank/rank"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "城格跑",
+    "backgroundColor": "#ffffff",
+    "backgroundTextStyle": "dark"
+  },
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于在开始跑步后记录前台跑步轨迹并占领附近街区"
+    }
+  },
+  "requiredPrivateInfos": ["getLocation", "startLocationUpdate", "onLocationChange"],
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

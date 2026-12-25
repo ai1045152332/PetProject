@@ -4,6 +4,7 @@ const KEY_CELLS = 'cgr_cells_v1';
 const KEY_PROFILE = 'cgr_profile_v1';
 const KEY_RUNS = 'cgr_runs_v1';
 const KEY_PENDING_RUN = 'cgr_pending_run_v1';
+const KEY_PENDING_INVITE = 'cgr_pending_invite_v1';
 const MAX_CELLS = 20000; // 单 key 存储上限保护，超出后分片或迁云端
 const mem = {};
 
@@ -83,8 +84,25 @@ function clearPendingRun(runId) {
   if (current && current.run.runId === runId) wx.removeStorageSync(KEY_PENDING_RUN);
 }
 
+function getPendingInvite() {
+  const token = readStore(KEY_PENDING_INVITE);
+  return typeof token === 'string' ? token : '';
+}
+function savePendingInvite(token) {
+  writeStore(KEY_PENDING_INVITE, token);
+}
+function clearPendingInvite(token) {
+  if (token && getPendingInvite() !== token) return;
+  delete mem[KEY_PENDING_INVITE];
+  try {
+    if (typeof wx.removeStorageSync === 'function') wx.removeStorageSync(KEY_PENDING_INVITE);
+  } catch (e) {}
+}
+
 module.exports = {
   getCells, saveCells, claimCell, countCells,
   getProfile, saveProfile, pushRun, getRuns, latestRun,
-  getPendingRun, savePendingRun, clearPendingRun, saveSyncedRun
+  getPendingRun, savePendingRun, clearPendingRun,
+  getPendingInvite, savePendingInvite, clearPendingInvite,
+  saveSyncedRun
 };

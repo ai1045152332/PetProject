@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"image"
@@ -18,7 +19,10 @@ import (
 	"petserver/internal/storage"
 )
 
-const cityGridAPIPrefix = "/api/city-grid"
+const (
+	cityGridAPIPrefix       = "/api/city-grid"
+	cityGridFriendRankLimit = 50
+)
 
 type CityGridController struct {
 	svc *service.CityGridService
@@ -37,6 +41,9 @@ func (c *CityGridController) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/profile", c.handle(c.profile))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/preferences", c.handle(c.preferences))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/preferences", c.handle(c.savePreferences))
+	mux.HandleFunc("POST "+cityGridAPIPrefix+"/friends/invite", c.handle(c.createInvite))
+	mux.HandleFunc("POST "+cityGridAPIPrefix+"/friends/accept", c.handle(c.acceptInvite))
+	mux.HandleFunc("GET "+cityGridAPIPrefix+"/friends/leaderboard", c.handle(c.friendLeaderboard))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/avatars/{id}", c.handle(c.avatar))
 }
 
@@ -143,6 +150,51 @@ func (c *CityGridController) leaderboard(w http.ResponseWriter, r *http.Request)
 	writeCityGridResult(w, ranks, err)
 }
 
+func (c *CityGridController) createInvite(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	invite, err := c.svc.CreateInvite(r.Context(), playerID)
+	writeCityGridResult(w, invite, err)
+}
+
+func (c *CityGridController) acceptInvite(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		InviteToken string `json:"inviteToken"`
+	}
+	if !decodeCityGridRequest(w, r, 1024, &req) {
+		return
+	}
+	inviterID, err := c.svc.AcceptInvite(r.Context(), playerID, req.InviteToken)
+	writeCityGridResult(w, map[string]int64{"inviterId": inviterID}, err)
+}
+
+func (c *CityGridController) friendLeaderboard(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	limit, err := cityGridQueryInt(q.Get("limit"), cityGridFriendRankLimit)
+	if err != nil {
+		writeCityGridResult(w, nil, service.ErrCityGridInvalid)
+		return
+	}
+	if limit > cityGridFriendRankLimit {
+		limit = cityGridFriendRankLimit
+	}
+	ranks, err := c.svc.FriendLeaderboard(r.Context(), playerID, q.Get("city"), limit)
+	for i := range ranks {
+		ranks[i].AvatarURL = cityGridAvatarURL(ranks[i].PlayerID, ranks[i].AvatarVersion)
+	}
+	writeCityGridResult(w, ranks, err)
+}
+
 func (c *CityGridController) territory(w http.ResponseWriter, r *http.Request) {
 	playerID, ok := c.player(w, r)
 	if !ok {
@@ -164,11 +216,26 @@ func (c *CityGridController) profile(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		var req struct {
-			Nickname string `json:"nickname"`
+			Nickname     string `json:"nickname"`
+			AvatarBase64 string `json:"avatarBase64"`
 		}
-		if decodeCityGridRequest(w, r, 1024, &req) {
-			c.saveProfile(w, r, playerID, req.Nickname, nil)
+		if !decodeCityGridRequest(w, r, 3<<20, &req) {
+			return
 		}
+		var avatar []byte
+		if req.AvatarBase64 != "" {
+			raw, err := base64.StdEncoding.DecodeString(req.AvatarBase64)
+			if err != nil {
+				writeCityGridResult(w, nil, errors.Join(service.ErrCityGridInvalid, errors.New("头像数据无效")))
+				return
+			}
+			avatar, err = encodeCityGridAvatar(bytes.NewReader(raw))
+			if err != nil {
+				writeCityGridResult(w, nil, err)
+				return
+			}
+		}
+		c.saveProfile(w, r, playerID, req.Nickname, avatar)
 		return
 	}
 	const maxBody = 2 << 20

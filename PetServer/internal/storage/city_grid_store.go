@@ -14,7 +14,10 @@ import (
 	"petserver/internal/model"
 )
 
-var ErrCityGridRunConflict = errors.New("runId 已用于另一条轨迹")
+var (
+	ErrCityGridRunConflict   = errors.New("runId 已用于另一条轨迹")
+	ErrCityGridInviteInvalid = errors.New("邀请链接已失效")
+)
 
 type CityGridStore struct {
 	db *sql.DB
@@ -50,6 +53,19 @@ CREATE TABLE IF NOT EXISTS cgr_cells (
     PRIMARY KEY (city, row, col)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS cgr_cells_owner ON cgr_cells(city, player_id);
+CREATE TABLE IF NOT EXISTS cgr_invites (
+    token_hash BLOB PRIMARY KEY,
+    inviter_id INTEGER NOT NULL REFERENCES cgr_players(id),
+    expires_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cgr_invites_expiry ON cgr_invites(expires_ms);
+CREATE TABLE IF NOT EXISTS cgr_friends (
+    player_id INTEGER NOT NULL REFERENCES cgr_players(id),
+    friend_id INTEGER NOT NULL REFERENCES cgr_players(id),
+    created_ms INTEGER NOT NULL,
+    PRIMARY KEY (player_id, friend_id),
+    CHECK (player_id != friend_id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS cgr_runs (
     player_id INTEGER NOT NULL REFERENCES cgr_players(id),
     run_id TEXT NOT NULL,
@@ -235,6 +251,88 @@ func (s *CityGridStore) CountTerritory(ctx context.Context, city string, playerI
 	var cells int
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?`, city, playerID).Scan(&cells)
 	return cells, err
+}
+
+func (s *CityGridStore) CreateInvite(ctx context.Context, inviterID int64, tokenHash []byte, nowMS, expiresMS int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cgr_invites WHERE expires_ms <= ?`, nowMS); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO cgr_invites(token_hash, inviter_id, expires_ms) VALUES (?, ?, ?)`,
+		tokenHash, inviterID, expiresMS); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *CityGridStore) RedeemInvite(ctx context.Context, inviteeID int64, tokenHash []byte, nowMS int64) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var inviterID int64
+	err = tx.QueryRowContext(ctx, `SELECT inviter_id FROM cgr_invites WHERE token_hash = ? AND expires_ms > ?`,
+		tokenHash, nowMS).Scan(&inviterID)
+	if errors.Is(err, sql.ErrNoRows) || inviterID == inviteeID {
+		return 0, ErrCityGridInviteInvalid
+	}
+	if err != nil {
+		return 0, err
+	}
+	for _, pair := range [][2]int64{{inviterID, inviteeID}, {inviteeID, inviterID}} {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO cgr_friends(player_id, friend_id, created_ms)
+			VALUES (?, ?, ?) ON CONFLICT(player_id, friend_id) DO NOTHING`, pair[0], pair[1], nowMS); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return inviterID, nil
+}
+
+func (s *CityGridStore) FriendLeaderboard(ctx context.Context, viewerID int64, city string, limit int) ([]model.CityGridRank, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT members.player_id, COUNT(cells.row) AS cell_count,
+		COALESCE(profiles.nickname, ''), COALESCE(profiles.avatar_version, 0), prefs.color_index
+		FROM (
+			SELECT ? AS player_id
+			UNION
+			SELECT friend_id FROM cgr_friends WHERE player_id = ?
+		) AS members
+		LEFT JOIN cgr_cells AS cells ON cells.city = ? AND cells.player_id = members.player_id
+		LEFT JOIN cgr_profiles AS profiles ON profiles.player_id = members.player_id
+		LEFT JOIN cgr_preferences AS prefs ON prefs.player_id = members.player_id
+		GROUP BY members.player_id
+		ORDER BY cell_count DESC, members.player_id
+		LIMIT ?`, viewerID, viewerID, city, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ranks := make([]model.CityGridRank, 0)
+	for rows.Next() {
+		var rank model.CityGridRank
+		var colorIndex sql.NullInt64
+		if err := rows.Scan(&rank.PlayerID, &rank.Cells, &rank.Name, &rank.AvatarVersion, &colorIndex); err != nil {
+			return nil, err
+		}
+		if colorIndex.Valid {
+			value := int(colorIndex.Int64)
+			rank.ColorIndex = &value
+		}
+		rank.Rank = len(ranks) + 1
+		if rank.Name == "" {
+			rank.Name = fmt.Sprintf("玩家 %d", rank.PlayerID)
+		}
+		rank.Area = rank.Cells * model.CityGridCellArea
+		ranks = append(ranks, rank)
+	}
+	return ranks, rows.Err()
 }
 
 func (s *CityGridStore) SaveProfile(ctx context.Context, playerID int64, nickname string, avatar []byte) (int64, error) {

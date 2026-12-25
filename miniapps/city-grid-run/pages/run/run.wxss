@@ -186,6 +186,19 @@
 }
 .pane { flex: 1; }
 .leaderboard-pane { flex: 0 0 auto; }
+.friend-invite-card {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 18rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 24rpx;
+  background: var(--ui-accent-soft);
+}
+.friend-invite-copy { flex: 1; min-width: 0; }
+.friend-invite-title { color: var(--ui-ink); font-size: 27rpx; font-weight: 600; }
+.friend-invite-desc { margin-top: 4rpx; color: var(--ui-text); font-size: 21rpx; line-height: 1.4; }
+.friend-invite-button { flex: 0 0 auto; margin: 0; background: #fff; }
 .panel::-webkit-scrollbar { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 12rpx; margin-bottom: 20rpx; }
 .actions .btn { flex: 1 0 125rpx; min-height: 88rpx; padding: 20rpx 12rpx; margin: 0; box-sizing: border-box; font-size: 26rpx; }
@@ -261,16 +274,22 @@
 .profile-info-section { order: 2; }
 .profile-settings-section { order: 3; }
 .profile-share-section { position: relative; }
+.share-card { position: relative; }
 .share-card-pressed { opacity: .94; }
-.share-icon-row {
-  display: inline-flex;
-  align-self: center;
+.share-card-header {
+  display: flex;
   align-items: center;
-  gap: 8rpx;
-  margin-top: 16rpx;
-  color: var(--ui-accent-text);
+  justify-content: space-between;
+  padding: 2rpx 2rpx 0 28rpx;
 }
-.share-icon-row-overlay { position: absolute; z-index: 2; top: 16rpx; right: 16rpx; margin-top: 0; color: rgba(255, 255, 255, .94); }
+.share-card-header .share-label { color: #acbad0; }
+.share-card-header .profile-icon-button {
+  width: 68rpx;
+  height: 68rpx;
+  color: rgba(255, 255, 255, .94);
+}
+.share-card-header .profile-icon-share { width: 38rpx; height: 40rpx; }
+.share-card-header + .share-body { padding-top: 6rpx; }
 .profile-icon-button {
   width: 76rpx;
   height: 76rpx;

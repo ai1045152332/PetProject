@@ -1,5 +1,6 @@
 const grid = require('./grid.js');
 const CITY_RANK_LIMIT = 10;
+const FRIEND_RANK_LIMIT = 50;
 
 // 每位玩家一个稳定专属色；格子只存 owner，渲染时按 owner 取色，换色即时同步历史格。
 const PALETTE = [
@@ -38,8 +39,8 @@ function getColor(index) {
 
 function runnerColor(playerId) { return getColor(playerId).hex; }
 
-function cityRankRows(entries, playerId, myColor) {
-  return entries.slice(0, CITY_RANK_LIMIT).map(entry => {
+function cityRankRows(entries, playerId, myColor, limit = CITY_RANK_LIMIT) {
+  return entries.slice(0, limit).map(entry => {
     const isMe = entry.playerId === playerId;
     const hasChosenColor = Number.isInteger(entry.colorIndex) && entry.colorIndex >= 0 && entry.colorIndex < PALETTE.length;
     return Object.assign({}, entry, {
@@ -71,4 +72,4 @@ function buildColorMap(myColorIndex, rivals) {
   return map;
 }
 
-module.exports = { PALETTE, CITY_RANK_LIMIT, getColor, withAlpha, buildColorMap, runnerColor, cityRankRows, rankSections, colorChoices };
+module.exports = { PALETTE, CITY_RANK_LIMIT, FRIEND_RANK_LIMIT, getColor, withAlpha, buildColorMap, runnerColor, cityRankRows, rankSections, colorChoices };

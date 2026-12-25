@@ -107,6 +107,13 @@
                 <view class="leaderboard-title">{{tab === 'city' ? '北京市城市榜' : '好友榜'}}</view>
                 <text class="leaderboard-caption">{{tab === 'city' ? '占地面积 · 前 10 名' : '按占地面积排名'}}</text>
               </view>
+              <view wx:if="{{!testMode && tab === 'friend'}}" class="friend-invite-card">
+                <view class="friend-invite-copy">
+                  <view class="friend-invite-title">邀请好友一起占地</view>
+                  <view class="friend-invite-desc">分享链接，对方打开后自动加入好友榜</view>
+                </view>
+                <button class="profile-edit friend-invite-button" open-type="share" data-type="invite">分享链接</button>
+              </view>
               <view wx:if="{{rankBoard.podium.length}}" class="rank-podium">
                 <view wx:for="{{rankBoard.podium}}" wx:key="id" class="podium-place podium-place-{{item.rank}}">
                   <view class="podium-frame">
@@ -129,7 +136,8 @@
                 </view>
               </view>
               <view wx:if="{{!testMode && tab === 'city' && rankStatus}}" class="leaderboard-notice" bindtap="loadCityRanks">{{rankStatus}}</view>
-              <view wx:if="{{!testMode && tab === 'friend'}}" class="leaderboard-notice">微信小程序无法读取微信好友关系。</view>
+              <view wx:if="{{!testMode && tab === 'friend' && friendNotice}}" class="leaderboard-notice">{{friendNotice}}</view>
+              <view wx:if="{{!testMode && tab === 'friend' && friendRankStatus}}" class="leaderboard-notice" bindtap="loadFriendRanks">{{friendRankStatus}}</view>
               <button wx:if="{{canLoadMoreFriends}}" class="btn btn-ghost leaderboard-more" bindtap="loadMoreFriends">加载更多</button>
               <view wx:if="{{testMode}}" class="leaderboard-demo">测试数据</view>
             </view>
@@ -149,13 +157,21 @@
               </view>
             </view>
             <view class="profile-section profile-share-section">
-              <view wx:if="{{canShareResult}}" class="share-card" hover-class="share-card-pressed" bindtap="openShareDetail">
+              <view class="share-card" hover-class="share-card-pressed" bindtap="openShareDetail">
                 <view class="share-stripe" style="background:{{myColor}}"></view>
+                <view class="share-card-header">
+                  <view class="share-label">我占领了</view>
+                  <button class="profile-icon-button share-icon-button" open-type="share" disabled="{{!canShareResult}}" catchtap="stopPropagation" aria-label="分享战绩">
+                    <view class="profile-icon-share" aria-hidden="true">
+                      <view class="profile-icon-share-tray"></view>
+                      <view class="profile-icon-share-arrow"></view>
+                    </view>
+                  </button>
+                </view>
                 <view class="share-body">
                   <view class="share-grid" style="color:{{myColor}}">
                     <view class="share-grid-fill"></view>
                   </view>
-                  <view class="share-label">我占领了</view>
                   <view class="share-big">{{occupiedCells}}<text class="share-unit">个格子</text></view>
                   <view wx:if="{{latestResult}}" class="share-label">本次新增 {{latestResult.newArea.text}}</view>
                 </view>
@@ -169,15 +185,6 @@
                     <view class="share-value">{{shareArea ? shareArea.text : '—'}}</view>
                   </view>
                 </view>
-              </view>
-              <view wx:elif="{{!territoryStatus}}" class="share-empty">占领格子后，就能分享你的战绩。</view>
-              <view class="share-icon-row {{canShareResult ? 'share-icon-row-overlay' : ''}}">
-                <button class="profile-icon-button share-icon-button" open-type="share" disabled="{{!canShareResult}}" aria-label="分享战绩">
-                  <view class="profile-icon-share" aria-hidden="true">
-                    <view class="profile-icon-share-tray"></view>
-                    <view class="profile-icon-share-arrow"></view>
-                  </view>
-                </button>
               </view>
               <view wx:if="{{territoryStatus}}" class="hint" bindtap="loadTerritory">{{territoryStatus}}</view>
             </view>

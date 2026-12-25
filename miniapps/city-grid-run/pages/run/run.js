@@ -43,6 +43,8 @@ Page({
     rankBoard: { podium: [], rows: [] },
     canLoadMoreFriends: false,
     rankStatus: '',
+    friendRankStatus: '',
+    friendNotice: '',
     mapStatus: '',
     canDiscardRun: false,
     needLogin: false,
@@ -70,6 +72,8 @@ Page({
         this.setData({ challengeAreaText: grid.formatArea(score * grid.CELL_AREA_M2).text });
       }
     }
+    const invite = options && typeof options.invite === 'string' ? options.invite.toLowerCase() : '';
+    if (/^[0-9a-f]{32}$/.test(invite)) store.savePendingInvite(invite);
     const key = config.TMAP_SUBKEY;
     this.setData({ mapSubkey: key && key.indexOf('Please apply') !== 0 ? key : '' });
     this.initRun(false);
@@ -81,14 +85,20 @@ Page({
     this.serverCells = {};
     this.serverPlayers = {};
     this.serverRanks = [];
+    this.friendRanks = [];
     this.friendRankLimit = mock.FRIEND_PAGE_SIZE;
     this.playerId = null;
     this.lastCellsRequest = null;
     this.rankLoading = false;
+    this.friendLoading = false;
+    this.inviteRedeeming = false;
+    this.inviteToken = '';
+    this.invitePreparing = false;
     this.shareArea = null;
     this.territoryLoading = false;
     this.pendingRun = testMode ? null : store.getPendingRun();
     this.running = false;
+    this.wasRunning = false;
     this.distance = 0;
     this.newCells = 0;
     this.elapsed = 0;
@@ -106,7 +116,8 @@ Page({
     this.setData({
       testMode, positionKnown: false, mapMoved: false, canFinish: false, tracking: false,
       showNativeMap: supportsNativeMap(),
-      rankStatus: '', mapStatus: '', canDiscardRun: false,
+      rankStatus: '', friendRankStatus: '', friendNotice: '',
+      mapStatus: '', canDiscardRun: false,
       territoryStatus: '',
       needLogin, editingProfile: false, avatarPath: '', draftNickname: '', loginError: '', authorizing: false,
       avatarUrl: account.avatarUrl || '', nickname: account.nickname || '',
@@ -127,7 +138,9 @@ Page({
       if (this.pendingRun) this.setData({ runBtnText: '重试上传', statusText: '有一条待上传战绩', canDiscardRun: true });
       this.locateCurrent(false);
       if (this.data.tab === 'city') this.loadCityRanks();
+      if (this.data.tab === 'friend') this.loadFriendRanks();
       if (this.data.tab === 'card') this.loadTerritory();
+      this.redeemPendingInvite();
     }
   },
   prepareTestRun() {
@@ -167,7 +180,7 @@ Page({
       return;
     }
     this.stopRun();
-    this.initRun(!this.data.testMode);
+    this.initRun(!this.data.testMode, false);
   },
   locateMe() { this.locateCurrent(true); },
   locateCurrent(notify) {
@@ -220,7 +233,13 @@ Page({
       return;
     }
     if (this.wasRunning && !this.summary && !this.running) this.startRun();
-    if (!this.data.testMode) this.loadNearbyCells();
+    if (!this.data.testMode) {
+      this.loadNearbyCells();
+      if (!this.data.needLogin) {
+        this.redeemPendingInvite();
+        if (this.data.tab === 'friend') this.loadFriendRanks();
+      }
+    }
   },
   onUnload() {
     this.modeVersion++;
@@ -285,6 +304,7 @@ Page({
     }
     this.refreshRanks();
     if (!this.data.testMode && this.data.tab === 'city') this.loadCityRanks();
+    if (!this.data.testMode && this.data.tab === 'friend') this.loadFriendRanks();
   },
   refreshLatestResult() {
     const { testMode, needLogin } = this.data;
@@ -347,7 +367,9 @@ Page({
   refreshRanks() {
     const { tab, testMode } = this.data;
     if (!testMode) {
-      const ranks = tab === 'city' ? colors.cityRankRows(this.serverRanks, this.playerId, this.myColor) : [];
+      const ranks = tab === 'friend'
+        ? colors.cityRankRows(this.friendRanks || [], this.playerId, this.myColor, colors.FRIEND_RANK_LIMIT)
+        : colors.cityRankRows(this.serverRanks, this.playerId, this.myColor);
       this.setData({ rankBoard: colors.rankSections(ranks), canLoadMoreFriends: false });
       return;
     }
@@ -383,6 +405,26 @@ Page({
       if (version === this.modeVersion) this.rankLoading = false;
     }
   },
+  async loadFriendRanks() {
+    if (this.data.testMode || this.data.needLogin || this.friendLoading) return;
+    this.prepareInvite();
+    const version = this.modeVersion;
+    this.friendLoading = true;
+    this.setData({ friendRankStatus: '正在加载好友榜' });
+    try {
+      const { playerId, result } = await api.friendLeaderboard();
+      if (version !== this.modeVersion) return;
+      this.applyPlayer(playerId);
+      this.friendRanks = result;
+      this.refreshRanks();
+      const hasFriend = result.some(entry => entry.playerId !== playerId);
+      this.setData({ friendRankStatus: hasFriend ? '' : '分享链接邀请好友，好友会出现在这里' });
+    } catch (err) {
+      if (version === this.modeVersion) this.setData({ friendRankStatus: err.message || '好友榜加载失败，点此重试' });
+    } finally {
+      if (version === this.modeVersion) this.friendLoading = false;
+    }
+  },
   applyPlayer(playerId) {
     if (this.playerId === playerId) return;
     if (this.playerId != null) this.setShareArea(null);
@@ -390,6 +432,7 @@ Page({
     this.serverCells = {};
     this.serverPlayers = {};
     this.serverRanks = [];
+    this.friendRanks = [];
   },
   async loadNearbyCells(force = false) {
     if (this.data.testMode || this.data.needLogin || !grid.inCity(this.center)) return;
@@ -575,13 +618,67 @@ Page({
       this.locateCurrent(false);
       if (this.data.tab === 'card') this.loadTerritory();
       if (this.data.tab === 'city') this.loadCityRanks();
+      if (this.data.tab === 'friend') this.loadFriendRanks();
       this.buildRender();
+      this.redeemPendingInvite();
     } catch (err) {
       if (version === this.modeVersion) this.setData({ loginError: (err && err.message) || '登录失败，请重试' });
     } finally {
       this.authorizing = false;
       if (version === this.modeVersion) this.setData({ authorizing: false });
     }
+  },
+  async redeemPendingInvite() {
+    const token = store.getPendingInvite();
+    if (!token || this.data.testMode || this.data.needLogin || this.inviteRedeeming) return;
+    const version = this.modeVersion;
+    this.inviteRedeeming = true;
+    try {
+      await api.acceptInvite(token);
+      if (version !== this.modeVersion) return;
+      store.clearPendingInvite(token);
+      this.setData({ friendNotice: '已通过分享链接添加好友' });
+      this.loadFriendRanks();
+    } catch (err) {
+      if (version !== this.modeVersion) return;
+      if (err && err.statusCode === 400) store.clearPendingInvite(token);
+      this.setData({ friendNotice: (err && err.message) || '添加好友失败，请稍后重试' });
+    } finally {
+      this.inviteRedeeming = false;
+    }
+  },
+  async prepareInvite() {
+    if (this.data.testMode || this.data.needLogin) return '';
+    if (this.inviteToken) return this.inviteToken;
+    if (this.invitePreparing) return this.inviteRequest;
+    const version = this.modeVersion;
+    this.invitePreparing = true;
+    this.inviteRequest = api.createInvite().then(({ result }) => {
+      if (version !== this.modeVersion) return '';
+      if (!result || typeof result.token !== 'string') throw new Error('邀请链接生成失败，请稍后重试');
+      this.inviteToken = result.token;
+      return result.token;
+    }).catch(err => {
+      if (version === this.modeVersion) {
+        this.setData({ friendNotice: (err && err.message) || '邀请链接生成失败，请稍后重试' });
+      }
+      return '';
+    }).finally(() => {
+      this.invitePreparing = false;
+      this.inviteRequest = null;
+    });
+    return this.inviteRequest;
+  },
+  inviteShareCard() {
+    const fallback = { title: '来格子地盘和我一起占地', path: '/pages/run/run' };
+    if (this.inviteToken) {
+      return Object.assign({}, fallback, { path: '/pages/run/run?invite=' + this.inviteToken });
+    }
+    return Object.assign({}, fallback, {
+      promise: this.prepareInvite().then(token => token ? Object.assign({}, fallback, {
+        path: '/pages/run/run?invite=' + token
+      }) : fallback)
+    });
   },
   openAuthSheet() {
     if (this.data.needLogin || this.data.testMode || this.authorizing || this.running) return;
@@ -893,8 +990,11 @@ Page({
     app.globalData.lastRun = summary;
     this.refreshLatestResult();
   },
-  onShareAppMessage() {
+  onShareAppMessage(res) {
+    const isInvite = res && res.from === 'button' && res.target && res.target.dataset && res.target.dataset.type === 'invite';
+    if (isInvite && !this.data.testMode && !this.data.needLogin) return this.inviteShareCard();
     if (!this.data.needLogin) return app.shareTerritory(this.shareArea, this.data.testMode, this.latestResult);
+    return { title: '格子地盘', path: '/pages/run/run' };
   }
 });
 

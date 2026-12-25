@@ -36,6 +36,11 @@ type CityGridPreferences struct {
 	ShowAvatarOnGrid bool `json:"showAvatarOnGrid"`
 }
 
+type CityGridInvite struct {
+	Token       string `json:"token"`
+	ExpiresAtMS int64  `json:"expiresAtMs"`
+}
+
 type CityGridSummary struct {
 	RunID       string  `json:"runId"`
 	City        string  `json:"city"`

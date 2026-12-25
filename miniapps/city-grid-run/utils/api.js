@@ -1,7 +1,7 @@
 const config = require('./config.js');
 const grid = require('./grid.js');
 const store = require('./store.js');
-const { CITY_RANK_LIMIT } = require('./colors.js');
+const { CITY_RANK_LIMIT, FRIEND_RANK_LIMIT } = require('./colors.js');
 
 let session;
 let loginPromise;
@@ -95,6 +95,22 @@ async function leaderboard() {
   return { playerId, result: result.map(entry => Object.assign({}, entry, { avatarUrl: avatarURL(entry.avatarUrl) })) };
 }
 
+async function friendLeaderboard() {
+  const { playerId, result } = await authorized('/friends/leaderboard', 'GET', {
+    city: grid.CITY,
+    limit: FRIEND_RANK_LIMIT
+  });
+  return { playerId, result: result.map(entry => Object.assign({}, entry, { avatarUrl: avatarURL(entry.avatarUrl) })) };
+}
+
+function createInvite() {
+  return authorized('/friends/invite', 'POST', {});
+}
+
+function acceptInvite(inviteToken) {
+  return authorized('/friends/accept', 'POST', { inviteToken });
+}
+
 function territory() { return authorized('/territory', 'GET', { city: grid.CITY }); }
 
 function preferences() {
@@ -105,36 +121,31 @@ function savePreferences(prefs) {
   return authorized('/preferences', 'POST', prefs);
 }
 
-async function saveProfile(nickname, avatarPath, playerId) {
-  if (!avatarPath) {
-    const { result } = await authorized('/profile', 'POST', { nickname }, id => {
-      if (id !== playerId) throw new Error('登录账号已变更，请重新授权');
-    });
-    return result;
-  }
-  const user = await getSession();
-  if (user.playerId !== playerId) throw new Error('登录账号已变更，请重新授权');
+function readAvatarBase64(filePath) {
   return new Promise((resolve, reject) => {
-    if (typeof wx.uploadFile !== 'function') {
-      reject(new Error('请在微信中上传头像'));
+    if (typeof wx.getFileSystemManager !== 'function') {
+      reject(new Error('请在微信中选择头像'));
       return;
     }
-    wx.uploadFile({
-      url: config.API_BASE_URL + '/api/city-grid/profile',
-      filePath: avatarPath,
-      name: 'avatar',
-      formData: { nickname },
-      header: { Authorization: 'Bearer ' + user.token },
-      timeout: 12000,
-      success: ({ statusCode, data }) => {
-        let body;
-        try { body = JSON.parse(data); } catch (err) {}
-        if (statusCode === 200 && body && body.code === 0) resolve(body.data);
-        else reject(new Error((body && body.msg) || '头像保存失败，请重试'));
-      },
-      fail: () => reject(new Error('头像上传失败，请检查网络和微信上传域名配置'))
+    wx.getFileSystemManager().readFile({
+      filePath,
+      encoding: 'base64',
+      success: ({ data }) => data ? resolve(data) : reject(new Error('头像读取失败，请重新选择')),
+      fail: () => reject(new Error('头像读取失败，请重新选择'))
     });
   });
 }
 
-module.exports = { hasAuth, login, submitRun, nearbyCells, leaderboard, territory, preferences, savePreferences, saveProfile, avatarURL };
+async function saveProfile(nickname, avatarPath, playerId) {
+  const payload = { nickname };
+  if (avatarPath) payload.avatarBase64 = await readAvatarBase64(avatarPath);
+  const { result } = await authorized('/profile', 'POST', payload, id => {
+    if (id !== playerId) throw new Error('登录账号已变更，请重新授权');
+  });
+  return result;
+}
+
+module.exports = {
+  hasAuth, login, submitRun, nearbyCells, leaderboard, friendLeaderboard,
+  createInvite, acceptInvite, territory, preferences, savePreferences, saveProfile, avatarURL
+};

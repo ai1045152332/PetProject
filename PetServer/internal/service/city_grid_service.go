@@ -29,6 +29,7 @@ const (
 	cityGridOriginLng  = 116.4074
 	cityGridMetersDeg  = 111320.0
 	cityGridMaxPoints  = 5000
+	cityGridInviteTTL  = 30 * 24 * time.Hour
 )
 
 var (
@@ -232,6 +233,40 @@ func (s *CityGridService) SavePreferences(ctx context.Context, playerID int64, c
 		prefs.ShowAvatarOnGrid = *showAvatar
 	}
 	return prefs, s.store.SavePreferences(ctx, playerID, prefs)
+}
+
+func (s *CityGridService) CreateInvite(ctx context.Context, playerID int64) (model.CityGridInvite, error) {
+	rawToken := make([]byte, 16)
+	if _, err := rand.Read(rawToken); err != nil {
+		return model.CityGridInvite{}, err
+	}
+	nowMS := time.Now().UnixMilli()
+	expiresAtMS := nowMS + cityGridInviteTTL.Milliseconds()
+	tokenHash := sha256.Sum256(rawToken)
+	if err := s.store.CreateInvite(ctx, playerID, tokenHash[:], nowMS, expiresAtMS); err != nil {
+		return model.CityGridInvite{}, err
+	}
+	return model.CityGridInvite{Token: hex.EncodeToString(rawToken), ExpiresAtMS: expiresAtMS}, nil
+}
+
+func (s *CityGridService) AcceptInvite(ctx context.Context, playerID int64, token string) (int64, error) {
+	rawToken, err := hex.DecodeString(token)
+	if err != nil || len(rawToken) != 16 {
+		return 0, fmt.Errorf("%w：邀请链接已失效", ErrCityGridInvalid)
+	}
+	tokenHash := sha256.Sum256(rawToken)
+	inviterID, err := s.store.RedeemInvite(ctx, playerID, tokenHash[:], time.Now().UnixMilli())
+	if errors.Is(err, storage.ErrCityGridInviteInvalid) {
+		return 0, fmt.Errorf("%w：邀请链接已失效", ErrCityGridInvalid)
+	}
+	return inviterID, err
+}
+
+func (s *CityGridService) FriendLeaderboard(ctx context.Context, playerID int64, city string, limit int) ([]model.CityGridRank, error) {
+	if city != model.CityGridBeijing || limit < 1 || limit > 100 {
+		return nil, ErrCityGridInvalid
+	}
+	return s.store.FriendLeaderboard(ctx, playerID, city, limit)
 }
 
 func cityGridInBeijing(lat, lng float64) bool {

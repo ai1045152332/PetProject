@@ -103,9 +103,6 @@ page {
 .leaderboard-list .rank-row { padding: 18rpx 16rpx; }
 .share-card { border-radius: 28rpx; overflow: hidden; background: #101b2e; }
 .share-stripe { height: 6rpx; }
-.share-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16rpx; padding: 24rpx 28rpx 0; }
-.share-title { color: #fff; font-size: 30rpx; font-weight: 700; }
-.share-date { color: #aab9ce; font-size: 22rpx; text-align: right; }
 .share-body { position: relative; overflow: hidden; padding: 28rpx 28rpx 26rpx; }
 .share-grid { position: absolute; top: 30rpx; right: 24rpx; width: 126rpx; height: 126rpx; opacity: .2; background-image: linear-gradient(to right, currentColor 1rpx, transparent 1rpx), linear-gradient(to bottom, currentColor 1rpx, transparent 1rpx); background-size: 42rpx 42rpx; border-right: 1rpx solid; border-bottom: 1rpx solid; }
 .share-grid-fill { position: absolute; top: 42rpx; left: 42rpx; width: 42rpx; height: 42rpx; background: currentColor; box-shadow: 42rpx 0 currentColor, 0 42rpx currentColor; }

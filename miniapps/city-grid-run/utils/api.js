@@ -77,9 +77,13 @@ async function authorized(path, method, data, prepare) {
 
 function submitRun(run, prepare) { return authorized('/runs', 'POST', run, prepare); }
 
-function nearbyCells(position, radius) {
+async function nearbyCells(position, radius) {
   const { latitude, longitude } = position;
-  return authorized('/cells', 'GET', { city: grid.CITY, radius, latitude, longitude });
+  const response = await authorized('/cells', 'GET', { city: grid.CITY, radius, latitude, longitude });
+  response.result = response.result.map(cell => Object.assign({}, cell, {
+    avatarUrl: avatarURL(cell.avatarUrl)
+  }));
+  return response;
 }
 
 function avatarURL(path) {
@@ -92,6 +96,14 @@ async function leaderboard() {
 }
 
 function territory() { return authorized('/territory', 'GET', { city: grid.CITY }); }
+
+function preferences() {
+  return authorized('/preferences', 'GET', {});
+}
+
+function savePreferences(prefs) {
+  return authorized('/preferences', 'POST', prefs);
+}
 
 async function saveProfile(nickname, avatarPath, playerId) {
   if (!avatarPath) {
@@ -125,4 +137,4 @@ async function saveProfile(nickname, avatarPath, playerId) {
   });
 }
 
-module.exports = { hasAuth, login, submitRun, nearbyCells, leaderboard, territory, saveProfile, avatarURL };
+module.exports = { hasAuth, login, submitRun, nearbyCells, leaderboard, territory, preferences, savePreferences, saveProfile, avatarURL };

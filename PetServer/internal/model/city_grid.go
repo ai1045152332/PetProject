@@ -2,6 +2,7 @@ package model
 
 const CityGridBeijing = "beijing"
 const CityGridCellArea = 10000
+const CityGridColorCount = 22
 
 type CityGridPoint struct {
 	Latitude     float64 `json:"latitude"`
@@ -23,7 +24,16 @@ type CityGridCoordinate struct {
 
 type CityGridCell struct {
 	CityGridCoordinate
-	PlayerID int64 `json:"playerId"`
+	PlayerID         int64  `json:"playerId"`
+	ColorIndex       *int   `json:"colorIndex,omitempty"`
+	ShowAvatarOnGrid bool   `json:"showAvatarOnGrid,omitempty"`
+	AvatarURL        string `json:"avatarUrl,omitempty"`
+	AvatarVersion    int64  `json:"-"`
+}
+
+type CityGridPreferences struct {
+	ColorIndex       int  `json:"colorIndex"`
+	ShowAvatarOnGrid bool `json:"showAvatarOnGrid"`
 }
 
 type CityGridSummary struct {
@@ -44,6 +54,7 @@ type CityGridRank struct {
 	Name          string `json:"name"`
 	Cells         int    `json:"cells"`
 	Area          int    `json:"area"`
+	ColorIndex    *int   `json:"colorIndex,omitempty"`
 	AvatarURL     string `json:"avatarUrl,omitempty"`
 	AvatarVersion int64  `json:"-"`
 }

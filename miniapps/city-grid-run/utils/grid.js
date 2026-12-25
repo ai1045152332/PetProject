@@ -198,9 +198,40 @@ function buildGridLines(cells, range, scale, colorMap) {
   return lines;
 }
 
+// 同一玩家共边的格子形成一个连片地盘，返回每个连片的中心点。
+function buildTerritoryCenters(cells, owner) {
+  const remaining = new Set(
+    Object.keys(cells).filter(key => cells[key] === owner && parseKey(key).city === CITY)
+  );
+  const centers = [];
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  while (remaining.size) {
+    const start = remaining.values().next().value;
+    remaining.delete(start);
+    const queue = [start];
+    let rowSum = 0;
+    let colSum = 0;
+    for (let index = 0; index < queue.length; index++) {
+      const current = parseKey(queue[index]);
+      rowSum += current.row + 0.5;
+      colSum += current.col + 0.5;
+      for (const [rowDelta, colDelta] of directions) {
+        const neighbor = cellKey(current.row + rowDelta, current.col + colDelta);
+        if (remaining.delete(neighbor)) queue.push(neighbor);
+      }
+    }
+    centers.push({
+      latitude: ORIGIN.lat - rowSum / queue.length * LAT_STEP,
+      longitude: ORIGIN.lng + colSum / queue.length * LNG_STEP,
+      cells: queue.length
+    });
+  }
+  return centers;
+}
+
 module.exports = {
   CITY, ORIGIN, CELL_METERS, CELL_AREA_M2, M_PER_DEG_LAT, M_PER_DEG_LNG, LAT_STEP, LNG_STEP,
   formatArea, areaToCells,
   cellOf, cellKey, parseKey, cellCenter, cellPoints, rectPoints,
-  distanceMeters, inCity, visibleRange, buildPolygons, buildGridLines
+  distanceMeters, inCity, visibleRange, buildPolygons, buildGridLines, buildTerritoryCenters
 };

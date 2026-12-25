@@ -35,8 +35,10 @@ Page({
     challengeAreaText: '',
     mapSubkey: '',
     showNativeMap: true,
+    mapMarkers: [],
     viewCells: [],
     viewLines: [],
+    viewAvatars: [],
     tab: 'run',
     rankBoard: { podium: [], rows: [] },
     canLoadMoreFriends: false,
@@ -48,6 +50,10 @@ Page({
     avatarPath: '',
     avatarUrl: '',
     nickname: '',
+    showAvatarOnGrid: false,
+    showColorPicker: false,
+    colorIndex: 0,
+    colorChoices: colors.colorChoices(),
     latestResult: null,
     shareArea: null,
     occupiedCells: 0,
@@ -73,6 +79,7 @@ Page({
     this.cells = testMode ? store.getCells(true) : {};
     this.runPoints = [];
     this.serverCells = {};
+    this.serverPlayers = {};
     this.serverRanks = [];
     this.friendRankLimit = mock.FRIEND_PAGE_SIZE;
     this.playerId = null;
@@ -93,7 +100,8 @@ Page({
     this.mockRoute = testMode ? loc.createMockRoute(loc.MOCK_START) : null;
     this.center = testMode ? loc.MOCK_START : { latitude: grid.ORIGIN.lat, longitude: grid.ORIGIN.lng };
     this.scale = 16;
-    const profile = store.getProfile(false);
+    const account = store.getProfile(false);
+    const profile = store.getProfile(testMode);
     const needLogin = !testMode && !api.hasAuth();
     this.setData({
       testMode, positionKnown: false, mapMoved: false, canFinish: false, tracking: false,
@@ -101,12 +109,16 @@ Page({
       rankStatus: '', mapStatus: '', canDiscardRun: false,
       territoryStatus: '',
       needLogin, editingProfile: false, avatarPath: '', draftNickname: '', loginError: '', authorizing: false,
-      avatarUrl: profile.avatarUrl || '', nickname: profile.nickname || '',
+      avatarUrl: account.avatarUrl || '', nickname: account.nickname || '',
+      showAvatarOnGrid: profile.showAvatarOnGrid === true,
+      showColorPicker: false, colorChoices: colors.colorChoices(),
+      mapMarkers: [], viewAvatars: [],
       distance: 0, pace: '--', runBtnText: '开始占地', statusText: needLogin ? '请先授权登录' : '准备出发'
     });
     this.refreshColor();
     this.refreshLatestResult();
     this.buildRender();
+    if (api.hasAuth()) this.loadPreferences();
     if (testMode) {
       if (startSimulation) this.prepareTestRun();
       else this.applyTestOrigin(loc.MOCK_START, false);
@@ -216,10 +228,52 @@ Page({
   },
   refreshColor() {
     const profile = store.getProfile(this.data.testMode);
-    const color = colors.getColor(profile.colorIndex || 0);
+    const colorIndex = ((profile.colorIndex || 0) % colors.PALETTE.length + colors.PALETTE.length) % colors.PALETTE.length;
+    const color = colors.getColor(colorIndex);
     this.myColor = color.hex;
-    this.setData({ myColor: color.hex, myColorName: color.name });
+    this.setData({ myColor: color.hex, myColorName: color.name, colorIndex });
     this.refreshRanks();
+  },
+  applyPreferences(prefs) {
+    if (!prefs) return;
+    const colorIndex = Number.isInteger(prefs.colorIndex) &&
+      prefs.colorIndex >= 0 && prefs.colorIndex < colors.PALETTE.length ?
+      prefs.colorIndex : this.data.colorIndex;
+    const showAvatarOnGrid = typeof prefs.showAvatarOnGrid === 'boolean' ?
+      prefs.showAvatarOnGrid : this.data.showAvatarOnGrid;
+    store.saveProfile({ colorIndex, showAvatarOnGrid }, this.data.testMode);
+    this.setData({ showAvatarOnGrid });
+    this.refreshColor();
+    this.buildRender();
+  },
+  async loadPreferences(silent = true) {
+    if (!api.hasAuth()) return;
+    const version = this.modeVersion;
+    const requestSeq = this.preferenceRequestSeq || 0;
+    try {
+      const { result } = await api.preferences();
+      if (version !== this.modeVersion || requestSeq !== (this.preferenceRequestSeq || 0)) return;
+      this.applyPreferences(result);
+    } catch (err) {
+      if (!silent && version === this.modeVersion) toast('个人设置读取失败，请稍后重试');
+    }
+  },
+  savePreferences(patch, previous) {
+    if (!api.hasAuth()) return;
+    const version = this.modeVersion;
+    const requestSeq = (this.preferenceRequestSeq || 0) + 1;
+    this.preferenceRequestSeq = requestSeq;
+    const save = (this.preferenceSaveQueue || Promise.resolve()).catch(() => {}).then(() => api.savePreferences(patch));
+    this.preferenceSaveQueue = save;
+    save.then(({ result }) => {
+      if (version !== this.modeVersion) return;
+      if (requestSeq === this.preferenceRequestSeq) this.applyPreferences(result);
+    }).catch(() => {
+      if (version !== this.modeVersion || requestSeq !== this.preferenceRequestSeq) return;
+      this.applyPreferences(previous);
+      toast('个人设置保存失败，请检查网络后重试');
+      this.loadPreferences(false);
+    });
   },
   switchTab(e) {
     const tab = e.currentTarget.dataset.tab;
@@ -334,6 +388,7 @@ Page({
     if (this.playerId != null) this.setShareArea(null);
     this.playerId = playerId;
     this.serverCells = {};
+    this.serverPlayers = {};
     this.serverRanks = [];
   },
   async loadNearbyCells(force = false) {
@@ -355,10 +410,24 @@ Page({
       if (version !== this.modeVersion || this.lastCellsRequest !== query) return;
       this.applyPlayer(playerId);
       const cells = {};
+      const players = {};
       for (const cell of result) {
-        cells[grid.cellKey(cell.row, cell.col)] = cell.playerId === playerId ? 'me' : String(cell.playerId);
+        const isMe = cell.playerId === playerId;
+        const owner = isMe ? 'me' : String(cell.playerId);
+        cells[grid.cellKey(cell.row, cell.col)] = owner;
+        if (!isMe) {
+          const hasChosenColor = Number.isInteger(cell.colorIndex) &&
+            cell.colorIndex >= 0 && cell.colorIndex < colors.PALETTE.length;
+          players[owner] = {
+            id: owner,
+            color: hasChosenColor ? colors.getColor(cell.colorIndex).hex : colors.runnerColor(cell.playerId),
+            showAvatarOnGrid: cell.showAvatarOnGrid === true,
+            avatarUrl: cell.avatarUrl || ''
+          };
+        }
       }
       this.serverCells = cells;
+      this.serverPlayers = players;
       this.setData({ mapStatus: '' });
       this.buildRender();
     } catch (err) {
@@ -370,19 +439,47 @@ Page({
   buildRender() {
     const profile = store.getProfile(this.data.testMode);
     const cells = this.data.testMode ? this.cells : Object.assign({}, this.serverCells, this.cells);
-    const rivals = this.data.testMode ? mock.RIVALS : Array.from(new Set(Object.values(this.serverCells)))
-      .filter(id => id !== 'me').map(id => ({ id, color: colors.runnerColor(Number(id)) }));
+    const serverPlayers = Object.values(this.serverPlayers || {});
+    const rivals = this.data.testMode ? mock.RIVALS : serverPlayers.map(player => ({
+      id: player.id, color: player.color
+    }));
     const colorMap = colors.buildColorMap(profile.colorIndex || 0, rivals);
     const built = grid.buildPolygons(cells, this.center, this.scale, colorMap);
     const polylines = grid.buildGridLines(cells, built.range, this.scale, colorMap);
     const position = this.runPosition || (this.data.testMode ? loc.MOCK_START : null);
     const myArea = this.data.testMode ? store.countCells(cells, 'me') * grid.CELL_AREA_M2 : this.confirmedArea();
+    const avatarUrl = this.data.avatarUrl;
+    const territoryCenters = [];
+    if (this.data.showAvatarOnGrid && avatarUrl) {
+      grid.buildTerritoryCenters(cells, 'me').forEach(center => {
+        territoryCenters.push(Object.assign({ avatarUrl, border: this.myColor }, center));
+      });
+    }
+    if (!this.data.testMode) {
+      serverPlayers.forEach(player => {
+        if (!player.showAvatarOnGrid || !player.avatarUrl) return;
+        grid.buildTerritoryCenters(cells, player.id).forEach(center => {
+          territoryCenters.push(Object.assign({ avatarUrl: player.avatarUrl, border: player.color }, center));
+        });
+      });
+    }
+    const mapMarkers = territoryCenters.map((center, index) => ({
+      id: index + 1,
+      latitude: center.latitude,
+      longitude: center.longitude,
+      iconPath: center.avatarUrl,
+      width: 38,
+      height: 38,
+      anchor: { x: 0.5, y: 0.5 },
+      zIndex: 8
+    }));
     this.setData({
       latitude: this.center.latitude,
       longitude: this.center.longitude,
       scale: this.scale,
       polygons: built.polygons,
       polylines,
+      mapMarkers,
       myAreaDisplay: myArea === null ? null : grid.formatArea(myArea),
       gainAreaDisplay: grid.formatArea(this.newCells * grid.CELL_AREA_M2),
       nearbyRate: position && (this.data.testMode || grid.inCity(position)) ? calcNearbyRate(cells, position) : null
@@ -391,7 +488,7 @@ Page({
       this.setShareArea(myArea);
       this.refreshRanks();
     }
-    if (!this.data.showNativeMap) this.buildViewCells(built.polygons, polylines);
+    if (!this.data.showNativeMap) this.buildViewCells(built.polygons, polylines, territoryCenters);
   },
   confirmedArea() {
     if (this.shareArea != null) return this.shareArea;
@@ -401,7 +498,7 @@ Page({
     return latest ? latest.area : null;
   },
   // 示意图沿用当前定位和地盘，横纵使用同一比例。
-  buildViewCells(polygons, lines) {
+  buildViewCells(polygons, lines, territoryCenters) {
     const spanM = 1000 * Math.pow(2, 16 - this.scale); // 视野横向宽度（米）
     const vwPerMeter = 100 / spanM; // 100vw 对应 spanM 米
     const project = point => ({
@@ -434,7 +531,17 @@ Page({
         bg: hexToRgba(line.color)
       };
     });
-    this.setData({ viewCells, viewLines });
+    const viewAvatars = (territoryCenters || []).map((center, index) => {
+      const point = project(center);
+      return {
+        key: index,
+        left: calcCenter(point.x),
+        top: calcCenter(point.y),
+        avatarUrl: center.avatarUrl,
+        border: center.border
+      };
+    });
+    this.setData({ viewCells, viewLines, viewAvatars });
   },
   toggleRun() {
     if (this.requireLogin()) return;
@@ -512,6 +619,7 @@ Page({
         nickname: profile.nickname, avatarUrl: profile.avatarUrl
       });
       toast('资料已保存');
+      this.buildRender();
     } catch (err) {
       if (version === this.modeVersion) this.setData({ loginError: (err && err.message) || '保存失败，请重试' });
     } finally {
@@ -624,12 +732,32 @@ Page({
     if (!this.data.testMode) toast('底图加载失败，已切换到网格视图');
   },
   changeColor() {
-    const profile = store.getProfile(this.data.testMode);
-    const next = ((profile.colorIndex || 0) + 1) % colors.PALETTE.length;
-    store.saveProfile({ colorIndex: next }, this.data.testMode);
-    this.refreshColor();
-    this.buildRender();
-    toast('已换为' + colors.getColor(next).name);
+    const previous = store.getProfile(this.data.testMode);
+    const next = ((this.data.colorIndex || 0) + 1) % colors.PALETTE.length;
+    this.applyPreferences({ colorIndex: next });
+    this.savePreferences({ colorIndex: next }, previous);
+  },
+  stopPropagation() {},
+  openColorPicker() {
+    this.setData({ showColorPicker: true });
+  },
+  closeColorPicker() {
+    this.setData({ showColorPicker: false });
+  },
+  selectColor(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= colors.PALETTE.length) return;
+    const previous = store.getProfile(this.data.testMode);
+    this.setData({ colorIndex: index, showColorPicker: false });
+    this.applyPreferences({ colorIndex: index });
+    this.savePreferences({ colorIndex: index }, previous);
+  },
+  toggleAvatarOnGrid(e) {
+    const checked = e && e.detail && typeof e.detail.value === 'boolean' ? e.detail.value : !this.data.showAvatarOnGrid;
+    const previous = store.getProfile(this.data.testMode);
+    this.applyPreferences({ showAvatarOnGrid: checked });
+    this.savePreferences({ showAvatarOnGrid: checked }, previous);
+    if (checked && !this.data.avatarUrl) toast('个人资料还没有头像，保存头像后即可显示');
   },
   rivalGrab() {
     if (!this.data.testMode || this.summary) return;
@@ -730,6 +858,13 @@ Page({
   viewLatestResult() {
     if (!this.latestResult) return;
     wx.navigateTo({ url: '/pages/result/result?source=history' + (this.data.testMode ? '&mode=test' : '') });
+  },
+  openShareDetail() {
+    if (this.data.latestResult) {
+      this.viewLatestResult();
+      return;
+    }
+    toast('完成一次占地后可查看详细战绩');
   },
   saveTestRun() {
     store.saveCells(this.cells, true);

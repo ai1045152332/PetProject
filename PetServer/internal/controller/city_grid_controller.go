@@ -35,6 +35,8 @@ func (c *CityGridController) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/leaderboard", c.handle(c.leaderboard))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/territory", c.handle(c.territory))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/profile", c.handle(c.profile))
+	mux.HandleFunc("GET "+cityGridAPIPrefix+"/preferences", c.handle(c.preferences))
+	mux.HandleFunc("POST "+cityGridAPIPrefix+"/preferences", c.handle(c.savePreferences))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/avatars/{id}", c.handle(c.avatar))
 }
 
@@ -92,7 +94,35 @@ func (c *CityGridController) cells(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cells, err := c.svc.NearbyCells(r.Context(), q.Get("city"), lat, lng, radius)
+	for i := range cells {
+		cells[i].AvatarURL = cityGridAvatarURL(cells[i].PlayerID, cells[i].AvatarVersion)
+	}
 	writeCityGridResult(w, cells, err)
+}
+
+func (c *CityGridController) preferences(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	prefs, err := c.svc.Preferences(r.Context(), playerID)
+	writeCityGridResult(w, prefs, err)
+}
+
+func (c *CityGridController) savePreferences(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		ColorIndex       *int  `json:"colorIndex"`
+		ShowAvatarOnGrid *bool `json:"showAvatarOnGrid"`
+	}
+	if !decodeCityGridRequest(w, r, 1024, &req) {
+		return
+	}
+	prefs, err := c.svc.SavePreferences(r.Context(), playerID, req.ColorIndex, req.ShowAvatarOnGrid)
+	writeCityGridResult(w, prefs, err)
 }
 
 func (c *CityGridController) leaderboard(w http.ResponseWriter, r *http.Request) {

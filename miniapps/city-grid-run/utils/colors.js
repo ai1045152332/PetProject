@@ -18,7 +18,13 @@ const PALETTE = [
   { name: '焦糖棕', hex: '#B45309' },
   { name: '松石绿', hex: '#14B8A6' },
   { name: '葡萄紫', hex: '#9333EA' },
-  { name: '石板灰', hex: '#64748B' }
+  { name: '石板灰', hex: '#64748B' },
+  { name: '深海蓝', hex: '#1D4ED8' },
+  { name: '墨绿', hex: '#047857' },
+  { name: '酒红', hex: '#991B1B' },
+  { name: '深紫', hex: '#6D28D9' },
+  { name: '炭灰', hex: '#334155' },
+  { name: '深棕', hex: '#78350F' }
 ];
 
 function withAlpha(hex, alphaByte) {
@@ -35,10 +41,11 @@ function runnerColor(playerId) { return getColor(playerId).hex; }
 function cityRankRows(entries, playerId, myColor) {
   return entries.slice(0, CITY_RANK_LIMIT).map(entry => {
     const isMe = entry.playerId === playerId;
+    const hasChosenColor = Number.isInteger(entry.colorIndex) && entry.colorIndex >= 0 && entry.colorIndex < PALETTE.length;
     return Object.assign({}, entry, {
       id: isMe ? 'me' : String(entry.playerId),
       areaText: grid.formatArea(entry.area).text,
-      color: isMe ? myColor : runnerColor(entry.playerId)
+      color: isMe ? myColor : (hasChosenColor ? getColor(entry.colorIndex).hex : runnerColor(entry.playerId))
     });
   });
 }
@@ -47,11 +54,15 @@ function rankSections(entries) {
   return { podium: entries.slice(0, 3), rows: entries.slice(3) };
 }
 
+function colorChoices() {
+  return PALETTE.map((color, index) => ({ index, name: color.name, hex: color.hex }));
+}
+
 // 生成 <map> polygons 所需的 fill/stroke 颜色映射
 function buildColorMap(myColorIndex, rivals) {
   const map = {};
   map.me = {
-    fill: withAlpha(getColor(myColorIndex).hex, 0x38),
+    fill: withAlpha(getColor(myColorIndex).hex, 0x4A),
     stroke: withAlpha(getColor(myColorIndex).hex, 0xC7)
   };
   (rivals || []).forEach(p => {
@@ -60,4 +71,4 @@ function buildColorMap(myColorIndex, rivals) {
   return map;
 }
 
-module.exports = { PALETTE, CITY_RANK_LIMIT, getColor, withAlpha, buildColorMap, runnerColor, cityRankRows, rankSections };
+module.exports = { PALETTE, CITY_RANK_LIMIT, getColor, withAlpha, buildColorMap, runnerColor, cityRankRows, rankSections, colorChoices };

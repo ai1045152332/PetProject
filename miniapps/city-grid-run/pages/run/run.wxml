@@ -1,5 +1,5 @@
-<view class="run-page {{tab === 'city' || tab === 'friend' ? 'rank-scroll' : ''}}">
-  <scroll-view class="run-viewport" scroll-y="{{tab === 'city' || tab === 'friend'}}">
+<view class="run-page {{tab === 'city' || tab === 'friend' || tab === 'card' ? 'rank-scroll' : ''}}">
+  <view class="run-viewport">
     <view class="run-content">
       <view class="map-area">
         <map
@@ -10,6 +10,7 @@
           scale="{{scale}}"
           polygons="{{polygons}}"
           polylines="{{polylines}}"
+          markers="{{mapMarkers}}"
           subkey="{{mapSubkey}}"
           bindregionchange="onRegionChange"
           binderror="onMapError"
@@ -31,6 +32,9 @@
           <view class="view-map">
             <view wx:for="{{viewCells}}" wx:key="key" class="view-cell" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};height:{{item.height}};background:{{item.bg}}"></view>
             <view wx:for="{{viewLines}}" wx:key="key" class="view-grid-line" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};height:{{item.height}};background:{{item.bg}};transform:{{item.offset}}"></view>
+            <view wx:for="{{viewAvatars}}" wx:key="key" class="view-avatar" style="left:{{item.left}};top:{{item.top}};border-color:{{item.border}}">
+              <image class="view-avatar-image" src="{{item.avatarUrl}}" mode="aspectFill"></image>
+            </view>
           </view>
           <view wx:if="{{positionKnown}}" class="runner" style="background:{{myColor}}"></view>
           <view class="city-pill"><view class="dot"></view><text>北京市</text></view>
@@ -81,11 +85,11 @@
             </view>
             <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
             <view class="feature" bindtap="openAuthSheet">
-              <image wx:if="{{!testMode && avatarUrl}}" class="badge player-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
+              <image wx:if="{{avatarUrl}}" class="badge player-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
               <view wx:else class="badge map-swatch"><view class="map-swatch-dot" style="background:{{myColor}}"></view></view>
               <view class="feature-text">
                 <view class="feature-title">{{!testMode && nickname ? nickname : '地图标记'}}</view>
-                <view class="feature-sub"><text wx:if="{{!testMode && avatarUrl}}" class="inline-swatch" style="background:{{myColor}}"></text>地盘颜色 {{myColorName}}</view>
+              <view class="feature-sub"><text wx:if="{{avatarUrl}}" class="inline-swatch" style="background:{{myColor}}"></text>地盘颜色 {{myColorName}}</view>
               </view>
             </view>
             <view class="details-group">
@@ -132,24 +136,19 @@
           </view>
 
           <view wx:else class="pane profile-pane">
-            <view class="profile-section">
+            <view class="profile-section profile-info-section">
               <view class="profile-section-title">个人信息</view>
               <view class="profile-card">
-                <image wx:if="{{!testMode && avatarUrl}}" class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
+                <image wx:if="{{avatarUrl}}" class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
                 <view wx:else class="profile-avatar profile-placeholder"><view class="profile-head"></view><view class="profile-body"></view></view>
                 <view class="profile-details">
                   <view class="profile-name">{{testMode ? '测试玩家' : (nickname || '微信玩家')}}</view>
                 </view>
               </view>
             </view>
-            <view class="profile-section">
-              <view class="profile-section-title">分享战绩</view>
-              <view wx:if="{{canShareResult}}" class="share-card">
+            <view class="profile-section profile-share-section">
+              <view wx:if="{{canShareResult}}" class="share-card" hover-class="share-card-pressed" bindtap="openShareDetail">
                 <view class="share-stripe" style="background:{{myColor}}"></view>
-                <view class="share-top">
-                  <text class="share-title">占地战绩</text>
-                  <text wx:if="{{latestResult.time}}" class="share-date">{{latestResult.time}}</text>
-                </view>
                 <view class="share-body">
                   <view class="share-grid" style="color:{{myColor}}">
                     <view class="share-grid-fill"></view>
@@ -170,13 +169,17 @@
                 </view>
               </view>
               <view wx:elif="{{!territoryStatus}}" class="share-empty">占领格子后，就能分享你的战绩。</view>
-              <view class="btn-row">
-                <button wx:if="{{latestResult}}" class="btn btn-ghost" bindtap="viewLatestResult">活动详情</button>
-                <button class="btn btn-primary" open-type="share" disabled="{{!canShareResult}}">分享战绩</button>
+              <view class="share-icon-row {{canShareResult ? 'share-icon-row-overlay' : ''}}">
+                <button class="profile-icon-button share-icon-button" open-type="share" disabled="{{!canShareResult}}" aria-label="分享战绩">
+                  <view class="profile-icon-share" aria-hidden="true">
+                    <view class="profile-icon-share-tray"></view>
+                    <view class="profile-icon-share-arrow"></view>
+                  </view>
+                </button>
               </view>
               <view wx:if="{{territoryStatus}}" class="hint" bindtap="loadTerritory">{{territoryStatus}}</view>
             </view>
-            <view class="profile-section">
+            <view class="profile-section profile-settings-section">
               <view class="profile-section-title">设置</view>
               <view class="details-group profile-settings">
                 <view wx:if="{{!testMode && !needLogin}}" class="kv profile-setting">
@@ -187,7 +190,16 @@
                   <text>地图颜色</text>
                   <view class="profile-setting-trailing">
                     <view class="profile-setting-value"><text class="inline-swatch" style="background:{{myColor}}"></text>{{myColorName}}</view>
-                    <button class="profile-edit" bindtap="changeColor">换色</button>
+                    <button class="profile-edit" bindtap="openColorPicker">选择</button>
+                  </view>
+                </view>
+                <view class="kv profile-setting">
+                  <view class="setting-copy">
+                    <text>地盘显示个人头像</text>
+                    <text class="setting-note">{{avatarUrl ? '保存到账号，其他玩家也能看到' : '使用个人资料头像，保存头像后生效'}}</text>
+                  </view>
+                  <view class="setting-switch {{showAvatarOnGrid ? 'on' : ''}}" role="switch" aria-checked="{{showAvatarOnGrid}}" bindtap="toggleAvatarOnGrid">
+                    <view class="setting-switch-knob"></view>
                   </view>
                 </view>
                 <view class="kv profile-setting">
@@ -200,7 +212,24 @@
         </view>
       </view>
     </view>
-  </scroll-view>
+  </view>
+
+  <view wx:if="{{showColorPicker}}" class="color-picker-mask" bindtap="closeColorPicker">
+    <view class="color-picker-card" catchtap="stopPropagation">
+      <view class="color-picker-header">
+        <text class="color-picker-title">选择地图颜色</text>
+        <button class="color-picker-close" bindtap="closeColorPicker">完成</button>
+      </view>
+      <scroll-view class="color-picker-scroll" scroll-y>
+        <view class="color-picker-grid">
+          <view wx:for="{{colorChoices}}" wx:key="index" class="color-option {{item.index === colorIndex ? 'selected' : ''}}" data-index="{{item.index}}" bindtap="selectColor">
+            <view class="color-option-dot" style="background:{{item.hex}}"></view>
+            <text class="color-option-name">{{item.name}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
 
   <!-- 真实模式未登录：地图可见，但用户登录后才能开始占地 -->
   <view wx:if="{{!testMode && (needLogin || editingProfile)}}" class="login-mask">

@@ -1,0 +1,76 @@
+package storage
+
+import (
+	"context"
+	"crypto/sha256"
+	"path/filepath"
+	"testing"
+
+	"petserver/internal/model"
+)
+
+func TestCityGridPreferencesVisibleToOtherPlayers(t *testing.T) {
+	store, err := NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	ownerHash := sha256.Sum256([]byte("owner"))
+	viewerHash := sha256.Sum256([]byte("viewer"))
+	ownerID, err := store.CreateSession(ctx, "owner", ownerHash[:], 1, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewerID, err := store.CreateSession(ctx, "viewer", viewerHash[:], 1, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs := model.CityGridPreferences{ColorIndex: 18, ShowAvatarOnGrid: true}
+	if err := store.SavePreferences(ctx, ownerID, prefs); err != nil {
+		t.Fatal(err)
+	}
+	version, err := store.SaveProfile(ctx, ownerID, "Alice", []byte("avatar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `INSERT INTO cgr_cells(city, row, col, player_id) VALUES (?, 1, 2, ?), (?, 2, 3, ?)`,
+		model.CityGridBeijing, ownerID, model.CityGridBeijing, viewerID); err != nil {
+		t.Fatal(err)
+	}
+
+	saved, err := store.Preferences(ctx, ownerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved != prefs {
+		t.Fatalf("saved preferences = %+v, want %+v", saved, prefs)
+	}
+	cell, err := store.findCell(ctx, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cell.ColorIndex == nil || *cell.ColorIndex != 18 || !cell.ShowAvatarOnGrid || cell.AvatarVersion != version {
+		t.Fatalf("nearby cell did not expose owner's public preferences: %+v", cell)
+	}
+	ranks, err := store.Leaderboard(ctx, model.CityGridBeijing, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ranks) != 2 || ranks[0].ColorIndex == nil || *ranks[0].ColorIndex != 18 {
+		t.Fatalf("leaderboard did not expose chosen color: %+v", ranks)
+	}
+}
+
+func (s *CityGridStore) findCell(ctx context.Context, row, col int) (model.CityGridCell, error) {
+	cells, err := s.NearbyCells(ctx, model.CityGridBeijing, model.CityGridCoordinate{Row: 0, Col: 0}, 10)
+	if err != nil {
+		return model.CityGridCell{}, err
+	}
+	for _, cell := range cells {
+		if cell.Row == row && cell.Col == col {
+			return cell, nil
+		}
+	}
+	return model.CityGridCell{}, nil
+}

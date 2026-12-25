@@ -210,6 +210,30 @@ func (s *CityGridService) Avatar(ctx context.Context, playerID int64) ([]byte, e
 	return s.store.Avatar(ctx, playerID)
 }
 
+func (s *CityGridService) Preferences(ctx context.Context, playerID int64) (model.CityGridPreferences, error) {
+	return s.store.Preferences(ctx, playerID)
+}
+
+func (s *CityGridService) SavePreferences(ctx context.Context, playerID int64, colorIndex *int, showAvatar *bool) (model.CityGridPreferences, error) {
+	if colorIndex == nil && showAvatar == nil {
+		return model.CityGridPreferences{}, fmt.Errorf("%w：至少需要修改一项设置", ErrCityGridInvalid)
+	}
+	if colorIndex != nil && (*colorIndex < 0 || *colorIndex >= model.CityGridColorCount) {
+		return model.CityGridPreferences{}, fmt.Errorf("%w：颜色编号无效", ErrCityGridInvalid)
+	}
+	prefs, err := s.store.Preferences(ctx, playerID)
+	if err != nil {
+		return model.CityGridPreferences{}, err
+	}
+	if colorIndex != nil {
+		prefs.ColorIndex = *colorIndex
+	}
+	if showAvatar != nil {
+		prefs.ShowAvatarOnGrid = *showAvatar
+	}
+	return prefs, s.store.SavePreferences(ctx, playerID, prefs)
+}
+
 func cityGridInBeijing(lat, lng float64) bool {
 	// 首版使用北京经纬度矩形范围。
 	return lat >= 39.4 && lat <= 41.1 && lng >= 115.4 && lng <= 117.6

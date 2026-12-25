@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS cgr_sessions (
     expires_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS cgr_sessions_expiry ON cgr_sessions(expires_ms);
+CREATE TABLE IF NOT EXISTS cgr_preferences (
+    player_id INTEGER PRIMARY KEY REFERENCES cgr_players(id),
+    color_index INTEGER NOT NULL,
+    show_avatar_on_grid INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cgr_cells (
     city TEXT NOT NULL,
     row INTEGER NOT NULL,
@@ -164,8 +169,13 @@ func (s *CityGridStore) SettleRun(ctx context.Context, playerID int64, requestHa
 }
 
 func (s *CityGridStore) NearbyCells(ctx context.Context, city string, center model.CityGridCoordinate, radius int) ([]model.CityGridCell, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT row, col, player_id FROM cgr_cells WHERE city = ?
-		AND row BETWEEN ? AND ? AND col BETWEEN ? AND ? ORDER BY row, col`, city,
+	rows, err := s.db.QueryContext(ctx, `SELECT cells.row, cells.col, cells.player_id,
+		prefs.color_index, prefs.show_avatar_on_grid, COALESCE(profiles.avatar_version, 0)
+		FROM cgr_cells AS cells
+		LEFT JOIN cgr_preferences AS prefs ON prefs.player_id = cells.player_id
+		LEFT JOIN cgr_profiles AS profiles ON profiles.player_id = cells.player_id
+		WHERE cells.city = ? AND cells.row BETWEEN ? AND ? AND cells.col BETWEEN ? AND ?
+		ORDER BY cells.row, cells.col`, city,
 		center.Row-radius, center.Row+radius, center.Col-radius, center.Col+radius)
 	if err != nil {
 		return nil, err
@@ -174,19 +184,27 @@ func (s *CityGridStore) NearbyCells(ctx context.Context, city string, center mod
 	cells := make([]model.CityGridCell, 0)
 	for rows.Next() {
 		var cell model.CityGridCell
-		if err := rows.Scan(&cell.Row, &cell.Col, &cell.PlayerID); err != nil {
+		var colorIndex, showAvatar sql.NullInt64
+		if err := rows.Scan(&cell.Row, &cell.Col, &cell.PlayerID, &colorIndex, &showAvatar, &cell.AvatarVersion); err != nil {
 			return nil, err
 		}
+		if colorIndex.Valid {
+			value := int(colorIndex.Int64)
+			cell.ColorIndex = &value
+		}
+		cell.ShowAvatarOnGrid = showAvatar.Valid && showAvatar.Int64 != 0
 		cells = append(cells, cell)
 	}
 	return cells, rows.Err()
 }
 
 func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT ranks.player_id, ranks.cells, COALESCE(profiles.nickname, ''), COALESCE(profiles.avatar_version, 0)
+	rows, err := s.db.QueryContext(ctx, `SELECT ranks.player_id, ranks.cells, COALESCE(profiles.nickname, ''),
+		COALESCE(profiles.avatar_version, 0), prefs.color_index
 		FROM (SELECT player_id, count(*) AS cells FROM cgr_cells WHERE city = ?
 			GROUP BY player_id ORDER BY cells DESC, player_id LIMIT ?) AS ranks
 		LEFT JOIN cgr_profiles AS profiles ON profiles.player_id = ranks.player_id
+		LEFT JOIN cgr_preferences AS prefs ON prefs.player_id = ranks.player_id
 		ORDER BY ranks.cells DESC, ranks.player_id`, city, limit)
 	if err != nil {
 		return nil, err
@@ -195,8 +213,13 @@ func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int)
 	ranks := make([]model.CityGridRank, 0)
 	for rows.Next() {
 		var rank model.CityGridRank
-		if err := rows.Scan(&rank.PlayerID, &rank.Cells, &rank.Name, &rank.AvatarVersion); err != nil {
+		var colorIndex sql.NullInt64
+		if err := rows.Scan(&rank.PlayerID, &rank.Cells, &rank.Name, &rank.AvatarVersion, &colorIndex); err != nil {
 			return nil, err
+		}
+		if colorIndex.Valid {
+			value := int(colorIndex.Int64)
+			rank.ColorIndex = &value
 		}
 		rank.Rank = len(ranks) + 1
 		if rank.Name == "" {
@@ -236,4 +259,28 @@ func (s *CityGridStore) Avatar(ctx context.Context, playerID int64) ([]byte, err
 		return nil, nil
 	}
 	return avatar, err
+}
+
+func (s *CityGridStore) Preferences(ctx context.Context, playerID int64) (model.CityGridPreferences, error) {
+	var prefs model.CityGridPreferences
+	var showAvatar int
+	err := s.db.QueryRowContext(ctx, `SELECT color_index, show_avatar_on_grid FROM cgr_preferences WHERE player_id = ?`, playerID).
+		Scan(&prefs.ColorIndex, &showAvatar)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.CityGridPreferences{}, nil
+	}
+	prefs.ShowAvatarOnGrid = showAvatar != 0
+	return prefs, err
+}
+
+func (s *CityGridStore) SavePreferences(ctx context.Context, playerID int64, prefs model.CityGridPreferences) error {
+	showAvatar := 0
+	if prefs.ShowAvatarOnGrid {
+		showAvatar = 1
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO cgr_preferences(player_id, color_index, show_avatar_on_grid)
+		VALUES (?, ?, ?)
+		ON CONFLICT(player_id) DO UPDATE SET color_index = excluded.color_index,
+		show_avatar_on_grid = excluded.show_avatar_on_grid`, playerID, prefs.ColorIndex, showAvatar)
+	return err
 }

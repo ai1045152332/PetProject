@@ -44,7 +44,8 @@
   .pane{display:none;flex:1;min-height:0}
   .pane.on{display:flex;flex-direction:column}
   .phone-viewport{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
-  .rank-scroll .phone-viewport{display:block;overflow-y:auto;scrollbar-width:none}
+  .rank-scroll .phone-viewport{display:block;overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
+  .rank-scroll .phone-viewport::-webkit-scrollbar{display:none;width:0;height:0}
   .rank-scroll .panel{display:block;min-height:100%;overflow:visible}
   .rank-scroll .map-area{position:sticky;top:0;z-index:0}
   .rank-scroll .stats-bar,.rank-scroll .panel{position:relative;z-index:1}
@@ -94,6 +95,21 @@
   .podium-name{max-width:100%;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-size:13px;font-weight:650}
   .podium-area{margin-top:2px;white-space:nowrap;font-size:11px;font-weight:700}
   .card-preview{width:100%;border-radius:14px;display:block}
+  .profile-share-section .card-preview{cursor:pointer}
+  .detail-mask{position:absolute;inset:0;z-index:150;display:flex;align-items:flex-end;background:rgba(15,23,42,.34)}
+  .detail-mask[hidden]{display:none}
+  .detail-sheet{width:100%;padding:20px 18px 24px;border-radius:24px 24px 0 0;background:#fff;box-sizing:border-box}
+  .detail-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px}
+  .detail-header b{display:block;font-size:19px}
+  .detail-header small{display:block;margin-top:4px;color:var(--sub);font-size:11px}
+  .detail-close{display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:#f1f5f9;color:#475569;font-size:20px;line-height:1;cursor:pointer}
+  .detail-summary{padding:18px;border-radius:18px;background:#101b2e;color:#fff}
+  .detail-summary span{display:block;color:#acbad0;font-size:12px}
+  .detail-summary b{display:block;margin-top:6px;font-size:32px;line-height:1.1}
+  .detail-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  .detail-metrics div{padding:12px 10px;border-radius:12px;background:#f5f7fa}
+  .detail-metrics span{display:block;color:var(--sub);font-size:10px}
+  .detail-metrics b{display:block;margin-top:5px;font-size:14px;white-space:nowrap}
   .profile-section+.profile-section{margin-top:14px}
   .profile-section h2{margin:0 2px 7px;font-size:12px;font-weight:600;color:var(--sub)}
   .profile-card{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:14px;padding:12px;font-size:15px;font-weight:600}
@@ -101,11 +117,43 @@
   .profile-settings .btn{flex:none;padding:8px 12px}
   .profile-setting-trailing,.profile-color{display:flex;align-items:center;gap:8px}
   .profile-share-actions{margin:10px 0 0}
+  .share-icon-row{display:inline-flex;align-items:center;gap:4px;margin-top:8px;color:var(--accent-text)}
+  .profile-share-section{position:relative}
+  .profile-share-section .share-icon-row{position:absolute;z-index:2;top:7px;right:7px;margin:0;color:rgba(255,255,255,.94)}
+  .profile-icon-button{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:9px;cursor:pointer;box-sizing:border-box;background:transparent;color:inherit}
+  .profile-icon-button:active{background:rgba(127,127,127,.12)}
+  .detail-icon-button,.share-icon-button{color:inherit}
+  .share-icon-button:disabled{opacity:.42;cursor:default}
+  .profile-icon-detail{position:relative;width:14px;height:17px;border:1.5px solid currentColor;border-radius:3.5px;box-sizing:border-box}
+  .profile-icon-detail::before{content:"";position:absolute;top:3.5px;left:2.5px;right:2.5px;height:1.5px;border-radius:1px;background:currentColor;box-shadow:0 3.5px 0 currentColor}
+  .profile-icon-share{position:relative;width:17px;height:18px}
+  .profile-icon-share-tray{position:absolute;right:.5px;bottom:0;left:.5px;height:10.5px;border:1.5px solid currentColor;border-top:0;border-radius:0 0 3.5px 3.5px;box-sizing:border-box}
+  .profile-icon-share-arrow{position:absolute;top:0;left:50%;width:1.5px;height:12px;border-radius:1px;background:currentColor;transform:translateX(-50%)}
+  .profile-icon-share-arrow::before{content:"";position:absolute;top:-1px;left:-3px;width:7px;height:7px;border-top:1.5px solid currentColor;border-left:1.5px solid currentColor;box-sizing:border-box;transform:rotate(45deg)}
   .profile-color .map-swatch{display:inline-block;width:12px;height:12px}
+  .setting-copy{display:flex;flex-direction:column;gap:3px}
+  .setting-copy small{font-size:10px;font-weight:400;color:var(--sub)}
+  .switch{position:relative;display:inline-block;width:44px;height:26px;flex:0 0 44px}
+  .switch input{position:absolute;opacity:0;width:0;height:0}
+  .switch i{position:absolute;inset:0;border-radius:13px;background:#d1d5db;transition:background .18s}
+  .switch i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.25);transition:transform .18s}
+  .switch input:checked+i{background:#0062cc}
+  .switch input:checked+i::after{transform:translateX(18px)}
+  .color-picker-mask{position:fixed;inset:0;z-index:200;background:rgba(15,23,42,.34);display:flex;align-items:flex-end;justify-content:center}
+  .color-picker-card{width:min(390px,100%);max-height:78vh;overflow:auto;padding:18px 18px 24px;border-radius:20px 20px 0 0;background:#fff;box-shadow:0 -12px 36px rgba(15,23,42,.18)}
+  .color-picker-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:17px;font-weight:700}
+  .color-picker-close{border:0;background:transparent;color:var(--accent-text);font:600 14px inherit;cursor:pointer;padding:6px 0 6px 18px}
+  .color-picker-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px 6px}
+  .color-picker-mask[hidden]{display:none}
+  .color-option{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:transparent;padding:4px 0;cursor:pointer;font:11px inherit;color:var(--sub)}
+  .color-option i{width:34px;height:34px;border-radius:50%;box-shadow:0 2px 6px rgba(15,23,42,.15)}
+  .color-option.selected{color:var(--ink);font-weight:650}
+  .color-option.selected i{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
   .profile-avatar{position:relative;width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:var(--accent-soft)}
   .profile-avatar::before,.profile-avatar::after{content:"";position:absolute;left:50%;transform:translateX(-50%);background:var(--accent)}
   .profile-avatar::before{top:8px;width:10px;height:10px;border-radius:50%}
   .profile-avatar::after{bottom:8px;width:18px;height:10px;border-radius:9px 9px 4px 4px}
+  .profile-avatar-image{display:block;object-fit:cover;border-radius:50%}
   .side{width:360px;flex:0 1 360px;background:var(--paper);border:1px solid #dfe6ef;
     border-radius:20px;padding:24px;box-shadow:0 12px 36px rgba(15,23,42,.05)}
   .side h1{margin:0 0 8px;font-size:21px;letter-spacing:-.3px}
@@ -163,30 +211,58 @@
       <div class="pane" id="pane-city"><div class="leaderboard-header"><h2>北京市城市榜</h2><span>占地面积 · 前 10 名</span></div><div id="cityRank"></div><div class="leaderboard-demo">测试数据</div></div>
       <div class="pane" id="pane-friend"><div class="leaderboard-header"><h2>好友榜</h2><span>按占地面积排名</span></div><div id="friendRank"></div><button class="btn btn-soft leaderboard-more" id="btnMoreFriends" hidden>加载更多</button><div class="leaderboard-demo">测试数据</div></div>
       <div class="pane" id="pane-card">
-        <section class="profile-section">
-          <h2>个人信息</h2>
-          <div class="profile-card"><span class="profile-avatar" aria-hidden="true"></span><span>测试玩家</span></div>
+        <section class="profile-section profile-share-section">
+          <canvas class="card-preview" id="shareCard" width="500" height="260" aria-label="查看详细战绩"></canvas>
+          <div class="share-icon-row">
+            <button class="profile-icon-button share-icon-button" id="btnShareResult" type="button" aria-label="分享战绩">
+              <i class="profile-icon-share" aria-hidden="true"><i class="profile-icon-share-tray"></i><i class="profile-icon-share-arrow"></i></i>
+            </button>
+          </div>
+          <div class="hint" id="shareStatus" role="status" hidden></div>
         </section>
         <section class="profile-section">
-          <h2>分享战绩</h2>
-          <canvas class="card-preview" id="shareCard" width="500" height="300" aria-label="占地战绩"></canvas>
-          <div class="actions profile-share-actions"><button class="btn btn-primary" id="btnShareResult">分享战绩</button></div>
-          <div class="hint" id="shareStatus" role="status" hidden></div>
+          <h2>个人信息</h2>
+          <div class="profile-card"><img class="profile-avatar profile-avatar-image" id="profileAvatar" alt="测试玩家的个人头像"><span>测试玩家</span></div>
         </section>
         <section class="profile-section">
           <h2>设置</h2>
           <div class="details-group profile-settings">
             <div class="kv">
+              <div class="setting-copy"><b>地盘显示个人头像</b><small>保存到账号，其他玩家也会看到</small></div>
+              <label class="switch"><input type="checkbox" id="avatarToggle"><i></i></label>
+            </div>
+            <div class="kv">
               <b>地图颜色</b>
               <div class="profile-setting-trailing">
                 <div class="profile-color"><i class="map-swatch" id="profileSwatch" aria-hidden="true"></i><span id="profileColorName">天空蓝</span></div>
-                <button class="btn btn-soft" id="btnColor">换色</button>
+                <button class="btn btn-soft" id="btnColor">选择</button>
               </div>
             </div>
           </div>
         </section>
       </div>
     </div>
+    </div>
+    <div class="detail-mask" id="detailSheet" hidden>
+      <div class="detail-sheet">
+        <div class="detail-header">
+          <div><b>详细战绩</b><small>最近一次占地概览</small></div>
+          <button class="detail-close" id="detailClose" type="button" aria-label="关闭">&times;</button>
+        </div>
+        <div class="detail-summary"><span>累计占领</span><b id="detailArea"></b></div>
+        <div class="detail-metrics">
+          <div><span>本次新增</span><b id="detailGain"></b></div>
+          <div><span>移动距离</span><b id="detailDistance"></b></div>
+          <div><span>每公里用时</span><b id="detailPace"></b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="color-picker-mask" id="colorPicker" hidden>
+    <div class="color-picker-card">
+      <div class="color-picker-header"><span>选择地图颜色</span><button class="color-picker-close" id="colorPickerClose" type="button">完成</button></div>
+      <div class="color-picker-grid" id="colorPickerGrid"></div>
     </div>
   </div>
 
@@ -228,15 +304,22 @@
     {name:'天空蓝', hex:'#3B82F6'}, {name:'活力橙', hex:'#F97316'},
     {name:'薄荷绿', hex:'#10B981'}, {name:'紫罗兰', hex:'#A855F7'},
     {name:'樱花粉', hex:'#EC4899'}, {name:'琥珀黄', hex:'#EAB308'},
-    {name:'青碧色', hex:'#06B6D4'}, {name:'珊瑚红', hex:'#EF4444'}
+    {name:'青碧色', hex:'#06B6D4'}, {name:'珊瑚红', hex:'#EF4444'},
+    {name:'靛青色', hex:'#6366F1'}, {name:'青柠绿', hex:'#84CC16'},
+    {name:'玫红色', hex:'#F43F5E'}, {name:'天青色', hex:'#0EA5E9'},
+    {name:'焦糖棕', hex:'#B45309'}, {name:'松石绿', hex:'#14B8A6'},
+    {name:'葡萄紫', hex:'#9333EA'}, {name:'石板灰', hex:'#64748B'},
+    {name:'深海蓝', hex:'#1D4ED8'}, {name:'墨绿', hex:'#047857'},
+    {name:'酒红', hex:'#991B1B'}, {name:'深紫', hex:'#6D28D9'},
+    {name:'炭灰', hex:'#334155'}, {name:'深棕', hex:'#78350F'}
   ];
   var PLAYERS = [
-    {id:'me', name:'我', color:PALETTE[0].hex, cells:0},
-    {id:'p1', name:'阿哲', color:PALETTE[1].hex, cells:0},
-    {id:'p2', name:'小雨', color:PALETTE[2].hex, cells:0},
-    {id:'p3', name:'老王', color:PALETTE[3].hex, cells:0},
-    {id:'p4', name:'Kiki', color:PALETTE[4].hex, cells:0},
-    {id:'p5', name:'大飞', color:PALETTE[5].hex, cells:0}
+    {id:'me', name:'我', color:PALETTE[0].hex, cells:0, showAvatarOnGrid:false},
+    {id:'p1', name:'阿哲', color:PALETTE[1].hex, cells:0, showAvatarOnGrid:false},
+    {id:'p2', name:'小雨', color:PALETTE[14].hex, cells:0, showAvatarOnGrid:true},
+    {id:'p3', name:'老王', color:PALETTE[16].hex, cells:0, showAvatarOnGrid:true},
+    {id:'p4', name:'Kiki', color:PALETTE[4].hex, cells:0, showAvatarOnGrid:false},
+    {id:'p5', name:'大飞', color:PALETTE[6].hex, cells:0, showAvatarOnGrid:false}
   ];
   var CITY_RANK_EXTRAS = [
     {name:'晨风', color:'#06B6D4', cells:2}, {name:'小鹿', color:'#EF4444', cells:2},
@@ -301,7 +384,8 @@
   var mockStepMeters = mockTickMs * mockTimeScale / mockPaceSecondsPerKm;
   var center = { lat: 39.9920, lng: 116.3920 };
   var timer = null;
-  var map = null, polygonLayer = null, gridLayer = null, runnerLayer = null;
+  var map = null, polygonLayer = null, gridLayer = null, runnerLayer = null, avatarLayer = null;
+  var avatarImages = {};
   var useFallback = false;
   var fc = document.getElementById('fallbackCanvas');
   var fctx = fc.getContext('2d');
@@ -354,7 +438,7 @@
     var styles = {};
     PLAYERS.forEach(function(p){
       styles[p.id] = new TMap.PolygonStyle({
-        color: hexToRgba(p.color, 0.22),
+        color: hexToRgba(p.color, p.id === 'me' ? 0.29 : 0.22),
         showBorder: false
       });
     });
@@ -438,6 +522,58 @@
       '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="10" fill="' +
       byId.me.color + '" stroke="#ffffff" stroke-width="3.5"/></svg>');
   }
+  function avatarIcon(player){
+    var owner = player || byId.me;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80">' +
+      '<circle cx="40" cy="40" r="38" fill="#e8edf5"/>' +
+      '<path d="M13 75c2-17 12-25 27-25s25 8 27 25" fill="' + owner.color + '"/>' +
+      '<circle cx="40" cy="33" r="17" fill="#f3c8a5"/>' +
+      '<path d="M23 32c0-17 34-22 35 2-9-1-17-5-21-11-2 6-7 9-14 9z" fill="#27364a"/>' +
+      '<circle cx="34" cy="34" r="1.8" fill="#27364a"/><circle cx="46" cy="34" r="1.8" fill="#27364a"/>' +
+      '<path d="M35 41c3 3 7 3 10 0" fill="none" stroke="#a55c4b" stroke-width="2" stroke-linecap="round"/>' +
+      '<circle cx="40" cy="40" r="38" fill="none" stroke="#fff" stroke-width="5"/></svg>');
+  }
+  // 同一玩家上下左右相邻的格子算一个连片，头像只标在每个连片的重心。
+  function territoryCenters(owner){
+    var remaining = {};
+    Object.keys(cells).forEach(function(key){
+      if (cells[key].owner === owner) remaining[key] = true;
+    });
+    var result = [];
+    Object.keys(remaining).forEach(function(start){
+      if (!remaining[start]) return;
+      var queue = [start], rowSum = 0, colSum = 0;
+      delete remaining[start];
+      for (var i = 0; i < queue.length; i++){
+        var cell = cells[queue[i]];
+        rowSum += cell.row + 0.5;
+        colSum += cell.col + 0.5;
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+          var next = cellKey(cell.row + d[0], cell.col + d[1]);
+          if (remaining[next]) { delete remaining[next]; queue.push(next); }
+        });
+      }
+      result.push({
+        lat: ORIGIN.lat - rowSum / queue.length * LAT_STEP,
+        lng: ORIGIN.lng + colSum / queue.length * LNG_STEP,
+        cells: queue.length
+      });
+    });
+    return result;
+  }
+  function visibleAvatars(){
+    var list = [];
+    PLAYERS.forEach(function(player){
+      if (!player.showAvatarOnGrid) return;
+      territoryCenters(player.id).forEach(function(cluster){
+        list.push(Object.assign({}, cluster, {
+          owner: player.id, avatarUrl: avatarIcon(player), border: player.color
+        }));
+      });
+    });
+    return list;
+  }
   function createLayers(){
     polygonLayer = new TMap.MultiPolygon({ map: map, styles: layerStyles(), geometries: [] });
     gridLayer = new TMap.MultiPolyline({
@@ -450,12 +586,24 @@
       styles: { me: new TMap.MarkerStyle({ width:28, height:28, anchor:{x:14,y:14}, src: runnerIcon() }) },
       geometries: []
     });
+    var avatarStyles = {};
+    PLAYERS.forEach(function(player){
+      if (!player.showAvatarOnGrid) return;
+      avatarStyles[player.id] = new TMap.MarkerStyle({
+        width:40, height:40, anchor:{x:20,y:20}, src: avatarIcon(player)
+      });
+    });
+    avatarLayer = new TMap.MultiMarker({
+      map: map,
+      styles: avatarStyles,
+      geometries: []
+    });
   }
   function destroyLayers(){
-    [polygonLayer, gridLayer, runnerLayer].forEach(function(l){
+    [polygonLayer, gridLayer, runnerLayer, avatarLayer].forEach(function(l){
       if (l) { try { l.setMap(null); } catch(e){} }
     });
-    polygonLayer = gridLayer = runnerLayer = null;
+    polygonLayer = gridLayer = runnerLayer = avatarLayer = null;
   }
   function initTMap(){
     if (typeof TMap === 'undefined') return false;
@@ -485,6 +633,9 @@
       return { id:'edge'+index, styleId:edge.style, paths:edge.points.map(function(pt){ return new TMap.LatLng(pt.lat, pt.lng); }) };
     }));
     runnerLayer.setGeometries([{ id:'runner', styleId:'me', position: new TMap.LatLng(runner.lat, runner.lng) }]);
+    avatarLayer.setGeometries(visibleAvatars().map(function(cluster, index){
+      return { id:'avatar' + index, styleId:cluster.owner, position: new TMap.LatLng(cluster.lat, cluster.lng) };
+    }));
   }
 
   // ===== 兜底示意视图 =====
@@ -524,7 +675,7 @@
       fctx.moveTo(corners[0].x, corners[0].y);
       for (var i=1;i<4;i++) fctx.lineTo(corners[i].x, corners[i].y);
       fctx.closePath();
-      fctx.fillStyle = hexToRgba(byId[rect.owner].color, 0.22);
+      fctx.fillStyle = hexToRgba(byId[rect.owner].color, rect.owner === 'me' ? 0.29 : 0.22);
       fctx.fill();
     });
     gridEdges(c, true).forEach(function(edge){
@@ -537,6 +688,27 @@
       fctx.beginPath();
       fctx.moveTo(a.x, a.y);
       fctx.lineTo(b.x, b.y);
+      fctx.stroke();
+    });
+    visibleAvatars().forEach(function(cluster){
+      var imageKey = cluster.owner + ':' + cluster.border;
+      if (!avatarImages[imageKey]){
+        avatarImages[imageKey] = new Image();
+        avatarImages[imageKey].onload = renderFallback;
+        avatarImages[imageKey].src = cluster.avatarUrl;
+      }
+      var point = project(cluster, w, h, ppm), radius = 20;
+      fctx.save();
+      fctx.beginPath();
+      fctx.arc(point.x, point.y, radius - 2, 0, Math.PI * 2);
+      fctx.clip();
+      var image = avatarImages[imageKey];
+      if (image.complete) fctx.drawImage(image, point.x - radius, point.y - radius, radius * 2, radius * 2);
+      fctx.restore();
+      fctx.beginPath();
+      fctx.arc(point.x, point.y, radius - 1, 0, Math.PI * 2);
+      fctx.strokeStyle = '#ffffff';
+      fctx.lineWidth = 3;
       fctx.stroke();
     });
     var me = project(runner, w, h, ppm);
@@ -654,10 +826,7 @@
     var font = ' -apple-system,"PingFang SC",sans-serif';
     g.fillStyle = '#101b2e'; g.fillRect(0,0,cv.width,cv.height);
     g.fillStyle = color; g.fillRect(0,0,cv.width,5);
-    g.fillStyle = '#fff'; g.font = 'bold 25px' + font;
-    g.fillText('占地战绩', 30, 49);
-
-    var size = 28, gridLeft = 383, gridTop = 67;
+    var size = 28, gridLeft = 383, gridTop = 30;
     g.strokeStyle = hexToRgba(color, .34); g.lineWidth = 1;
     g.beginPath();
     for (var i = 0; i <= 3; i++) {
@@ -672,34 +841,56 @@
     g.fillRect(gridLeft + size,gridTop + size * 2,size,size);
 
     g.fillStyle = '#acbad0'; g.font = '20px' + font;
-    g.fillText('我占领了', 30, 98);
+    g.fillText('我占领了', 30, 60);
     var occupiedCells = String(byId.me.cells);
     g.fillStyle = '#fff'; g.font = 'bold 54px' + font;
-    g.fillText(occupiedCells,30,158,250);
+    g.fillText(occupiedCells,30,119,250);
     var unitX = 30 + Math.min(g.measureText(occupiedCells).width, 250) + 8;
     g.fillStyle = '#c1cde0'; g.font = 'bold 24px' + font;
-    g.fillText('个格子',unitX,158);
+    g.fillText('个格子',unitX,119);
     g.font = '17px' + font;
-    g.fillText('本次新增 ' + gain.text,30,182);
+    g.fillText('本次新增 ' + gain.text,30,142);
 
     g.strokeStyle = 'rgba(255,255,255,.16)'; g.beginPath();
-    g.moveTo(30,195); g.lineTo(470,195); g.moveTo(250,214); g.lineTo(250,274); g.stroke();
+    g.moveTo(30,155); g.lineTo(470,155); g.moveTo(250,174); g.lineTo(250,234); g.stroke();
     g.fillStyle = '#acbad0'; g.font = '19px' + font;
-    g.fillText('移动距离',30,230); g.fillText('累计地盘',274,230);
+    g.fillText('移动距离',30,190); g.fillText('累计地盘',274,190);
     g.fillStyle = '#fff'; g.font = 'bold 28px' + font;
-    g.fillText(distanceText,30,267,207); g.fillText(area,274,267,196);
+    g.fillText(distanceText,30,227,207); g.fillText(area,274,227,196);
   }
   function refreshColorUI(){
     byId.me.color = PALETTE[myColorIndex].hex;
+    avatarImages = {};
+    document.getElementById('profileAvatar').src = avatarIcon();
     document.getElementById('myColorName').textContent = PALETTE[myColorIndex].name;
     document.getElementById('profileColorName').textContent = PALETTE[myColorIndex].name;
     document.getElementById('mapSwatch').style.background = byId.me.color;
     document.getElementById('profileSwatch').style.background = byId.me.color;
+    renderLegend();
     if (map && !useFallback){
       destroyLayers();
       createLayers();
     }
     render();
+  }
+  function openDetail(){
+    var area = fmtArea(byId.me.cells), gain = fmtArea(gainCells);
+    document.getElementById('detailArea').textContent = area.text;
+    document.getElementById('detailGain').textContent = gain.text;
+    document.getElementById('detailDistance').textContent = distance >= 1000 ? (distance / 1000).toFixed(2) + ' km' : Math.round(distance) + ' m';
+    document.getElementById('detailPace').textContent = distance > 0 ? formatPace(elapsed / (distance / 1000)) + '/km' : '--';
+    document.getElementById('detailSheet').hidden = false;
+  }
+  function renderLegend(){
+    document.getElementById('legend').innerHTML = PLAYERS.map(function(p){
+      return '<span><i class="swatch" style="background:' + p.color + '"></i>' + p.name + '</span>';
+    }).join('');
+  }
+  function renderColorOptions(){
+    document.getElementById('colorPickerGrid').innerHTML = PALETTE.map(function(color, index){
+      return '<button type="button" class="color-option' + (index === myColorIndex ? ' selected' : '') +
+        '" data-color-index="' + index + '"><i style="background:' + color.hex + '"></i><span>' + color.name + '</span></button>';
+    }).join('');
   }
 
   document.querySelectorAll('.tab').forEach(function(el){
@@ -708,7 +899,7 @@
       document.querySelectorAll('.pane').forEach(function(p){ p.classList.remove('on'); });
       el.classList.add('on');
       var phone = el.closest('.phone');
-      phone.classList.toggle('rank-scroll', el.dataset.tab === 'city' || el.dataset.tab === 'friend');
+      phone.classList.toggle('rank-scroll', el.dataset.tab === 'city' || el.dataset.tab === 'friend' || el.dataset.tab === 'card');
       phone.querySelector('.phone-viewport').scrollTop = 0;
       phone.querySelector('.panel').scrollTop = 0;
       document.getElementById('pane-' + el.dataset.tab).classList.add('on');
@@ -723,8 +914,37 @@
     render();
   });
   document.getElementById('btnColor').addEventListener('click', function(){
-    myColorIndex = (myColorIndex + 1) % PALETTE.length;
+    renderColorOptions();
+    document.getElementById('colorPicker').hidden = false;
+  });
+  document.getElementById('colorPickerClose').addEventListener('click', function(){
+    document.getElementById('colorPicker').hidden = true;
+  });
+  document.getElementById('colorPicker').addEventListener('click', function(event){
+    if (event.target === this) this.hidden = true;
+  });
+  document.getElementById('colorPickerGrid').addEventListener('click', function(event){
+    var option = event.target.closest('[data-color-index]');
+    if (!option) return;
+    myColorIndex = Number(option.dataset.colorIndex);
+    document.getElementById('colorPicker').hidden = true;
     refreshColorUI();
+  });
+  document.getElementById('avatarToggle').addEventListener('change', function(){
+    byId.me.showAvatarOnGrid = this.checked;
+    avatarImages = {};
+    if (map && !useFallback){
+      destroyLayers();
+      createLayers();
+    }
+    render();
+  });
+  document.getElementById('shareCard').addEventListener('click', openDetail);
+  document.getElementById('detailClose').addEventListener('click', function(){
+    document.getElementById('detailSheet').hidden = true;
+  });
+  document.getElementById('detailSheet').addEventListener('click', function(event){
+    if (event.target === this) this.hidden = true;
   });
   document.getElementById('btnRival').addEventListener('click', rivalStep);
   document.getElementById('btnMoreFriends').addEventListener('click', function(){
@@ -755,10 +975,6 @@
     if (useFallback) resizeFallback();
     render();
   });
-
-  document.getElementById('legend').innerHTML = PLAYERS.map(function(p){
-    return '<span><i class="swatch" style="background:' + p.color + '"></i>' + p.name + '</span>';
-  }).join('');
 
   seedCells();
   if (!initTMap()){

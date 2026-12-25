@@ -6,6 +6,7 @@ Page({
     cityName: '北京市',
     myColor: '#3B82F6',
     myColorName: '天空蓝',
+    theme: colors.themeOf('#3B82F6'),
     myArea: 0,
     bestArea: 0,
     totalDistance: 0,
@@ -30,6 +31,7 @@ Page({
       cityName: profile.cityName || '北京市',
       myColor: color.hex,
       myColorName: color.name,
+      theme: colors.themeOf(color.hex),
       myArea: myCells * 10000,
       bestArea: (profile.bestCells || 0) * 10000,
       totalDistance: profile.totalDistance || 0

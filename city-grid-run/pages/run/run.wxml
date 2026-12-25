@@ -15,85 +15,102 @@
       enable-scroll="{{true}}"
     >
       <cover-view wx:if="{{positionKnown && !mapMoved}}" class="runner" style="background:{{myColor}}"></cover-view>
-      <cover-view class="city-pill"><cover-view class="dot" style="background:{{myColor}}"></cover-view><cover-view>{{testMode ? '测试模式 · 北京' : '真实模式'}}</cover-view></cover-view>
+      <cover-view class="city-pill"><cover-view class="dot" style="background:{{myColor}}"></cover-view><cover-view>北京市</cover-view></cover-view>
+      <cover-view class="mode-pill" bindtap="toggleTestMode"><cover-view class="mode-dot {{testMode ? 'test' : 'real'}}"></cover-view><cover-view>{{testMode ? '测试模式' : '真实模式'}}</cover-view></cover-view>
+      <cover-view class="locate-btn" bindtap="locateMe">
+        <cover-view class="locate-halo" style="background:{{theme.soft}}">
+          <cover-view class="locate-ring" style="border-color:{{theme.main}}">
+            <cover-view class="locate-dot" style="background:{{theme.main}}"></cover-view>
+          </cover-view>
+        </cover-view>
+      </cover-view>
     </map>
     <block wx:else>
       <view class="view-map" style="{{gridBgStyle}}">
         <view wx:for="{{viewCells}}" wx:key="key" class="view-cell" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};height:{{item.height}};background:{{item.bg}};border-color:{{item.border}}"></view>
       </view>
       <view wx:if="{{positionKnown}}" class="runner" style="background:{{myColor}}"></view>
-      <view class="city-pill"><view class="dot" style="background:{{myColor}}"></view><text>{{testMode ? '测试模式 · 北京' : '真实模式'}}</text></view>
+      <view class="city-pill"><view class="dot" style="background:{{myColor}}"></view><text>北京市</text></view>
+      <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
+      <view class="locate-btn" bindtap="locateMe">
+        <view class="locate-halo" style="background:{{theme.soft}}">
+          <view class="locate-ring" style="border-color:{{theme.main}}">
+            <view class="locate-dot" style="background:{{theme.main}}"></view>
+          </view>
+        </view>
+      </view>
     </block>
   </view>
 
-  <view class="stats-bar">
-    <view class="stat"><view class="stat-num">{{distance}}</view><view class="stat-label">里程 m</view></view>
-    <view class="stat"><view class="stat-num">{{myArea}}</view><view class="stat-label">地盘 m²</view></view>
-    <view class="stat"><view class="stat-num">{{gainArea}}</view><view class="stat-label">本次新增</view></view>
-    <view class="stat"><view class="stat-num">{{pace}}</view><view class="stat-label">配速</view></view>
+  <view class="stats-bar" style="border-bottom-color:{{theme.border}}">
+    <view class="stat"><view class="stat-num" style="color:{{theme.main}}">{{distance}}</view><view class="stat-label">里程 m</view></view>
+    <view class="stat"><view class="stat-num" style="color:{{theme.main}}">{{myArea === null ? '—' : myArea}}</view><view class="stat-label">地盘 m²</view></view>
+    <view class="stat"><view class="stat-num" style="color:{{theme.main}}">{{gainArea}}</view><view class="stat-label">本次新增</view></view>
+    <view class="stat"><view class="stat-num" style="color:{{theme.main}}">{{pace}}</view><view class="stat-label">配速</view></view>
   </view>
 
   <view class="panel">
     <view class="tabs">
-      <view class="tab {{tab === 'run' ? 'on' : ''}}" data-tab="run" bindtap="switchTab">跑步</view>
-      <view class="tab {{tab === 'city' ? 'on' : ''}}" data-tab="city" bindtap="switchTab">城市榜</view>
-      <view class="tab {{tab === 'friend' ? 'on' : ''}}" data-tab="friend" bindtap="switchTab">好友榜</view>
-      <view class="tab {{tab === 'card' ? 'on' : ''}}" data-tab="card" bindtap="switchTab">战绩</view>
+      <view class="tab {{tab === 'run' ? 'on' : ''}}" style="{{tabRunStyle}}" data-tab="run" bindtap="switchTab">跑步</view>
+      <view class="tab {{tab === 'city' ? 'on' : ''}}" style="{{tabCityStyle}}" data-tab="city" bindtap="switchTab">城市榜</view>
+      <view class="tab {{tab === 'friend' ? 'on' : ''}}" style="{{tabFriendStyle}}" data-tab="friend" bindtap="switchTab">好友榜</view>
+      <view class="tab {{tab === 'card' ? 'on' : ''}}" style="{{tabCardStyle}}" data-tab="card" bindtap="switchTab">战绩</view>
     </view>
 
     <view wx:if="{{tab === 'run'}}" class="pane">
       <view class="actions">
-        <view class="btn btn-primary" bindtap="toggleRun">{{runBtnText}}</view>
-        <view class="btn btn-soft" bindtap="changeColor">换颜色</view>
-        <view class="btn btn-soft" bindtap="toggleTestMode">{{testMode ? '退出测试' : '测试模式'}}</view>
-        <view wx:if="{{testMode}}" class="btn btn-soft" bindtap="rivalGrab">模拟对手</view>
+        <view class="btn btn-primary" style="background:{{theme.main}};color:{{theme.on}};box-shadow:0 8rpx 24rpx {{theme.shadow}}" bindtap="toggleRun">{{runBtnText}}</view>
+        <view wx:if="{{canFinish && !tracking}}" class="btn btn-soft" style="background:{{theme.soft}};color:{{theme.main}}" bindtap="endRun">结算</view>
+        <view class="btn btn-soft" style="background:{{theme.soft}};color:{{theme.main}}" bindtap="changeColor">换颜色</view>
+        <view wx:if="{{testMode}}" class="btn btn-soft" style="background:{{theme.soft}};color:{{theme.main}}" bindtap="rivalGrab">模拟对手</view>
       </view>
-      <view class="challenge" wx:if="{{!testMode && challengeArea}}">好友挑战：占领 {{challengeArea}} m² 的地盘</view>
-      <view class="feature">
-        <view class="badge">◎</view>
+      <view class="challenge" wx:if="{{!testMode && challengeArea}}" style="background:{{theme.soft}};color:{{theme.main}};border-color:{{theme.border}}">好友挑战：占领 {{challengeArea}} m² 的地盘</view>
+      <view class="feature" style="background:linear-gradient(135deg,#f8fafc,{{theme.soft}});border-color:{{theme.border}}">
+        <view class="badge" style="background:{{theme.main}};color:{{theme.on}};box-shadow:0 6rpx 18rpx {{theme.shadow}}">◎</view>
         <view class="feature-text">
           <view class="feature-title">跑过的地方，留下你的颜色</view>
           <view class="feature-sub">我的专属色：{{myColorName}}</view>
         </view>
       </view>
-      <view class="kv"><text>当前状态</text><text class="kv-val">{{statusText}}</text></view>
-      <view class="kv"><text>周边 1km 占领率</text><text class="kv-val">{{positionKnown ? nearbyRate + '%' : '—'}}</text></view>
-      <view wx:if="{{canFinish}}" class="btn-row"><view class="btn btn-soft" bindtap="endRun">结束并结算</view></view>
-      <view class="hint">{{testMode ? '使用模拟路线与本地测试存档。' : '开始跑步后使用微信前台定位。'}}</view>
+      <view class="kv"><text>当前状态</text><text class="kv-val" style="color:{{theme.main}}">{{statusText}}</text></view>
+      <view class="kv"><text>周边 1km 占领率</text><text class="kv-val" style="color:{{theme.main}}">{{nearbyRate === null ? '—' : nearbyRate + '%'}}</text></view>
+      <view wx:if="{{canDiscardRun}}" class="hint" bindtap="discardPendingRun">清除待上传战绩</view>
+      <view wx:if="{{mapStatus}}" class="hint">{{mapStatus}}</view>
+      <view class="hint">{{testMode ? '使用模拟路线与本地测试存档。' : '北京地区支持真实跑步占地。'}}</view>
     </view>
 
     <view wx:elif="{{tab === 'city'}}" class="pane">
-      <view wx:for="{{cityRanks}}" wx:key="id" class="rank-row {{item.id === 'me' ? 'me' : ''}}">
-        <view class="rank-no">{{item.rank}}</view>
+      <view wx:for="{{cityRanks}}" wx:key="id" class="rank-row {{item.id === 'me' ? 'me' : ''}}" style="{{item.rowStyle}}">
+        <view class="rank-no" style="{{item.noStyle}}">{{item.rank}}</view>
         <view class="swatch" style="background:{{item.color}}"></view>
         <view class="rank-name">{{item.name}}</view>
-        <view class="rank-val">{{item.area}} m²</view>
+        <view class="rank-val" style="{{item.noStyle}}">{{item.area}} m²</view>
       </view>
-      <view class="hint">{{testMode ? '模拟城市榜，按占领面积排序。' : '真实城市榜尚未接入。'}}</view>
+      <view wx:if="{{testMode || rankStatus}}" class="hint" bindtap="loadCityRanks">{{testMode ? '模拟城市榜，按占领面积排序。' : rankStatus}}</view>
     </view>
 
     <view wx:elif="{{tab === 'friend'}}" class="pane">
-      <view wx:for="{{friendRanks}}" wx:key="id" class="rank-row {{item.id === 'me' ? 'me' : ''}}">
-        <view class="rank-no">{{item.rank}}</view>
+      <view wx:for="{{friendRanks}}" wx:key="id" class="rank-row {{item.id === 'me' ? 'me' : ''}}" style="{{item.rowStyle}}">
+        <view class="rank-no" style="{{item.noStyle}}">{{item.rank}}</view>
         <view class="swatch" style="background:{{item.color}}"></view>
         <view class="rank-name">{{item.name}}</view>
-        <view class="rank-val">{{item.area}} m²</view>
+        <view class="rank-val" style="{{item.noStyle}}">{{item.area}} m²</view>
       </view>
       <view class="hint">{{testMode ? '模拟好友榜，颜色对应地图上的地盘。' : '真实好友榜尚未接入。'}}</view>
     </view>
 
     <view wx:else class="pane">
-      <view class="share-card" style="border-top-color:{{myColor}}">
-        <view class="share-top" style="background:{{myColor}}">
-          <view class="share-title">城格跑 · {{testMode ? '测试模式' : '真实跑步'}}</view>
-          <view class="share-sub">跑过的地方，留下你的颜色</view>
-          <view class="share-dot" style="background:{{myColor}}"></view>
+      <view class="share-card" style="border-top-color:{{theme.main}}">
+        <view class="share-top" style="background:{{theme.main}}">
+          <view class="share-title" style="color:{{theme.on}}">城格跑 · {{testMode ? '测试模式' : '真实跑步'}}</view>
+          <view class="share-sub" style="color:{{theme.on}};opacity:.82">跑过的地方，留下你的颜色</view>
+          <view class="share-dot" style="background:{{theme.on}}"></view>
         </view>
         <view class="share-body">
           <view class="share-label">累计地盘</view>
-          <view class="share-big">{{myArea}} m²</view>
+          <view class="share-big">{{myArea === null ? '—' : myArea + ' m²'}}</view>
           <view class="share-meta">本次新增 {{gainArea}} m² · 里程 {{distance}} m</view>
-          <view wx:if="{{!testMode}}" class="share-cta">来挑战我的地盘 →</view>
+          <view wx:if="{{!testMode}}" class="share-cta" style="color:{{theme.main}}">来挑战我的地盘 →</view>
         </view>
       </view>
     </view>

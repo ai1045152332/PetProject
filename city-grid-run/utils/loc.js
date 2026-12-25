@@ -49,7 +49,7 @@ function startTracking(onPoint, onError, mockRoute) {
     typeof wx.offLocationChangeError === 'function';
   const handler = res => {
     if (!active || !Number.isFinite(res.latitude) || !Number.isFinite(res.longitude)) return;
-    if (res.accuracy > 80) return; // 精度过滤，阈值需真机实测
+    if (last && res.accuracy > 120) return; // 首个点不过滤，后续精度过滤阈值需真机实测
     if (res.speed > 12) return;
     if (last && grid.distanceMeters(res, last) < 5) return; // 去重抖动点
     last = res;

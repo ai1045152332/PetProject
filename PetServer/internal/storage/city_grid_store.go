@@ -1,0 +1,198 @@
+package storage
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/url"
+	"path/filepath"
+
+	"petserver/internal/model"
+)
+
+var ErrCityGridRunConflict = errors.New("runId 已用于另一条轨迹")
+
+type CityGridStore struct {
+	db *sql.DB
+}
+
+const cityGridSchema = `
+CREATE TABLE IF NOT EXISTS cgr_players (
+    id INTEGER PRIMARY KEY,
+    openid TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS cgr_sessions (
+    token_hash BLOB PRIMARY KEY,
+    player_id INTEGER NOT NULL REFERENCES cgr_players(id),
+    expires_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cgr_sessions_expiry ON cgr_sessions(expires_ms);
+CREATE TABLE IF NOT EXISTS cgr_cells (
+    city TEXT NOT NULL,
+    row INTEGER NOT NULL,
+    col INTEGER NOT NULL,
+    player_id INTEGER NOT NULL REFERENCES cgr_players(id),
+    PRIMARY KEY (city, row, col)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS cgr_cells_owner ON cgr_cells(city, player_id);
+CREATE TABLE IF NOT EXISTS cgr_runs (
+    player_id INTEGER NOT NULL REFERENCES cgr_players(id),
+    run_id TEXT NOT NULL,
+    request_hash BLOB NOT NULL,
+    summary TEXT NOT NULL,
+    PRIMARY KEY (player_id, run_id)
+) WITHOUT ROWID;
+`
+
+func NewCityGridStore(path string) (*CityGridStore, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	dsn := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"}
+	db, err := sql.Open("sqlite3", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(cityGridSchema); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &CityGridStore{db: db}, nil
+}
+
+func (s *CityGridStore) Close() error { return s.db.Close() }
+
+func (s *CityGridStore) CreateSession(ctx context.Context, openID string, tokenHash []byte, nowMS, expiresMS int64) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var playerID int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO cgr_players(openid) VALUES (?)
+		ON CONFLICT(openid) DO UPDATE SET openid = excluded.openid RETURNING id`, openID).Scan(&playerID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cgr_sessions WHERE expires_ms <= ?`, nowMS); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO cgr_sessions(token_hash, player_id, expires_ms) VALUES (?, ?, ?)`, tokenHash, playerID, expiresMS); err != nil {
+		return 0, err
+	}
+	return playerID, tx.Commit()
+}
+
+func (s *CityGridStore) SessionPlayer(ctx context.Context, tokenHash []byte, nowMS int64) (int64, error) {
+	var playerID int64
+	err := s.db.QueryRowContext(ctx, `SELECT player_id FROM cgr_sessions WHERE token_hash = ? AND expires_ms > ?`, tokenHash, nowMS).Scan(&playerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return playerID, err
+}
+
+// SettleRun 保存格子归属和结算回执。重复提交返回原回执，且不会重新抢占格子。
+func (s *CityGridStore) SettleRun(ctx context.Context, playerID int64, requestHash []byte, cells []model.CityGridCoordinate,
+	center model.CityGridCoordinate, summary model.CityGridSummary) (model.CityGridSummary, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return model.CityGridSummary{}, err
+	}
+	defer tx.Rollback()
+	var savedHash, savedSummary []byte
+	err = tx.QueryRowContext(ctx, `SELECT request_hash, summary FROM cgr_runs WHERE player_id = ? AND run_id = ?`, playerID, summary.RunID).Scan(&savedHash, &savedSummary)
+	if err == nil {
+		if !bytes.Equal(savedHash, requestHash) {
+			return model.CityGridSummary{}, ErrCityGridRunConflict
+		}
+		err = json.Unmarshal(savedSummary, &summary)
+		return summary, err
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return model.CityGridSummary{}, err
+	}
+	claim, err := tx.PrepareContext(ctx, `INSERT INTO cgr_cells(city, row, col, player_id) VALUES (?, ?, ?, ?)
+		ON CONFLICT(city, row, col) DO UPDATE SET player_id = excluded.player_id WHERE cgr_cells.player_id <> excluded.player_id`)
+	if err != nil {
+		return model.CityGridSummary{}, err
+	}
+	defer claim.Close()
+	for _, cell := range cells {
+		result, err := claim.ExecContext(ctx, summary.City, cell.Row, cell.Col, playerID)
+		if err != nil {
+			return model.CityGridSummary{}, err
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return model.CityGridSummary{}, err
+		}
+		summary.NewCells += int(changed)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?`, summary.City, playerID).Scan(&summary.TotalCells); err != nil {
+		return model.CityGridSummary{}, err
+	}
+	const nearbyRadius = 5
+	var nearby int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?
+		AND row BETWEEN ? AND ? AND col BETWEEN ? AND ?`, summary.City, playerID,
+		center.Row-nearbyRadius, center.Row+nearbyRadius, center.Col-nearbyRadius, center.Col+nearbyRadius).Scan(&nearby); err != nil {
+		return model.CityGridSummary{}, err
+	}
+	summary.Area = summary.TotalCells * model.CityGridCellArea
+	summary.NearbyRate = math.Round(float64(nearby)*1000/121) / 10
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		return model.CityGridSummary{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO cgr_runs(player_id, run_id, request_hash, summary) VALUES (?, ?, ?, ?)`, playerID, summary.RunID, requestHash, string(encoded)); err != nil {
+		return model.CityGridSummary{}, err
+	}
+	return summary, tx.Commit()
+}
+
+func (s *CityGridStore) NearbyCells(ctx context.Context, city string, center model.CityGridCoordinate, radius int) ([]model.CityGridCell, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT row, col, player_id FROM cgr_cells WHERE city = ?
+		AND row BETWEEN ? AND ? AND col BETWEEN ? AND ? ORDER BY row, col`, city,
+		center.Row-radius, center.Row+radius, center.Col-radius, center.Col+radius)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cells := make([]model.CityGridCell, 0)
+	for rows.Next() {
+		var cell model.CityGridCell
+		if err := rows.Scan(&cell.Row, &cell.Col, &cell.PlayerID); err != nil {
+			return nil, err
+		}
+		cells = append(cells, cell)
+	}
+	return cells, rows.Err()
+}
+
+func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT player_id, count(*) AS cells FROM cgr_cells WHERE city = ?
+		GROUP BY player_id ORDER BY cells DESC, player_id LIMIT ?`, city, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ranks := make([]model.CityGridRank, 0)
+	for rows.Next() {
+		var rank model.CityGridRank
+		if err := rows.Scan(&rank.PlayerID, &rank.Cells); err != nil {
+			return nil, err
+		}
+		rank.Rank = len(ranks) + 1
+		rank.Name = fmt.Sprintf("跑者 %d", rank.PlayerID)
+		rank.Area = rank.Cells * model.CityGridCellArea
+		ranks = append(ranks, rank)
+	}
+	return ranks, rows.Err()
+}

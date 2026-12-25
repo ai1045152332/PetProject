@@ -1,9 +1,9 @@
-// 本地存档（首版无后端）；云端上报接口预留
-const config = require('./config.js');
+// 本地存档与待上传的真实跑步记录
 
 const KEY_CELLS = 'cgr_cells_v1';
 const KEY_PROFILE = 'cgr_profile_v1';
 const KEY_RUNS = 'cgr_runs_v1';
+const KEY_PENDING_RUN = 'cgr_pending_run_v1';
 const MAX_CELLS = 20000; // 单 key 存储上限保护，超出后分片或迁云端
 const mem = {};
 
@@ -59,16 +59,26 @@ function getRuns(testMode) {
   return readStore(storageKey(KEY_RUNS, testMode)) || [];
 }
 
-// 二期后端接入点：跑步结束后批量上报轨迹与占领格列表，由云函数校验速度/距离后合并写库
-function reportRunToCloud(run, cellsDelta) {
-  if (!config.CLOUD_ENABLED) return Promise.resolve({ skipped: true });
-  return wx.cloud.callFunction({
-    name: 'reportRun',
-    data: { city: 'beijing', run, cellsDelta }
-  }).then(res => res.result);
+function saveSyncedRun(summary) {
+  const key = storageKey(KEY_RUNS, false);
+  const runs = getRuns(false).filter(run => run.runId !== summary.runId || run.playerId !== summary.playerId);
+  const next = [summary].concat(runs).slice(0, 20);
+  wx.setStorageSync(key, next);
+  mem[key] = next;
+}
+
+function getPendingRun() { return readStore(KEY_PENDING_RUN) || null; }
+
+// 上传前须保留相同的 runId 和轨迹，以便超时或重启后安全重试。
+function savePendingRun(pending) { wx.setStorageSync(KEY_PENDING_RUN, pending); }
+
+function clearPendingRun(runId) {
+  const current = getPendingRun();
+  if (current && current.run.runId === runId) wx.removeStorageSync(KEY_PENDING_RUN);
 }
 
 module.exports = {
   getCells, saveCells, claimCell, countCells,
-  getProfile, saveProfile, pushRun, getRuns, reportRunToCloud
+  getProfile, saveProfile, pushRun, getRuns,
+  getPendingRun, savePendingRun, clearPendingRun, saveSyncedRun
 };

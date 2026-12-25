@@ -63,6 +63,11 @@ function distanceMeters(a, b) {
   return Math.sqrt(dx * dx + dy * dx);
 }
 
+function inCity(position) {
+  return position.latitude >= 39.4 && position.latitude <= 41.1 &&
+    position.longitude >= 115.4 && position.longitude <= 117.6;
+}
+
 // 根据地图缩放级别估算视野行列范围；scale 16 约 1km×1km，scale 15 约 2km×2km
 function visibleRange(center, scale) {
   const spanM = 1000 * Math.pow(2, 16 - (scale || 16));
@@ -145,5 +150,5 @@ function buildGridLines(range) {
 module.exports = {
   CITY, ORIGIN, CELL_METERS, M_PER_DEG_LAT, M_PER_DEG_LNG, LAT_STEP, LNG_STEP,
   cellOf, cellKey, parseKey, cellCenter, cellPoints, rectPoints,
-  distanceMeters, visibleRange, buildPolygons, buildGridLines
+  distanceMeters, inCity, visibleRange, buildPolygons, buildGridLines
 };

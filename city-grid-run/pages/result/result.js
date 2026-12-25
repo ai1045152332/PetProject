@@ -6,7 +6,8 @@ Page({
   data: {
     testMode: false,
     summary: { time: '', newArea: 0, distance: 0, totalCells: 0, area: 0, nearbyRate: 0 },
-    myColor: '#3B82F6'
+    myColor: '#3B82F6',
+    theme: colors.themeOf('#3B82F6')
   },
   onLoad(options) {
     const testMode = !!options && options.mode === 'test';
@@ -16,10 +17,12 @@ Page({
     };
     const summary = Object.assign({}, raw, { newArea: (raw.newCells || 0) * 10000 });
     const profile = store.getProfile(testMode);
+    const myColor = raw.color || colors.getColor(profile.colorIndex || 0).hex;
     this.setData({
       testMode,
       summary,
-      myColor: raw.color || colors.getColor(profile.colorIndex || 0).hex
+      myColor,
+      theme: colors.themeOf(myColor)
     });
     if (testMode && typeof wx.hideShareMenu === 'function') wx.hideShareMenu();
     if (!testMode && typeof wx.showShareMenu === 'function') wx.showShareMenu({ withShareTicket: true });

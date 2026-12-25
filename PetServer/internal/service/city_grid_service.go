@@ -1,0 +1,209 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"petserver/internal/model"
+	"petserver/internal/storage"
+)
+
+const (
+	cityGridLoginURL   = "https://api.weixin.qq.com/sns/jscode2session"
+	cityGridSessionTTL = 7 * 24 * time.Hour
+	cityGridOriginLat  = 39.9042
+	cityGridOriginLng  = 116.4074
+	cityGridMetersDeg  = 111320.0
+	cityGridMaxPoints  = 5000
+)
+
+var (
+	ErrCityGridInvalid      = errors.New("城格跑请求参数无效")
+	ErrCityGridUnauthorized = errors.New("城格跑登录凭证无效或已过期")
+	ErrCityGridWeChat       = errors.New("微信登录服务暂不可用")
+	cityGridRunID           = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+)
+
+type CityGridService struct {
+	store         *storage.CityGridStore
+	appID         string
+	appSecret     string
+	loginEndpoint string
+	httpClient    *http.Client
+}
+
+func NewCityGridService(store *storage.CityGridStore, appID, appSecret string) *CityGridService {
+	return &CityGridService{
+		store: store, appID: strings.TrimSpace(appID), appSecret: strings.TrimSpace(appSecret),
+		loginEndpoint: cityGridLoginURL,
+		httpClient: &http.Client{
+			Timeout:       5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
+}
+
+func (s *CityGridService) Enabled() bool { return s.appID != "" && s.appSecret != "" }
+
+func (s *CityGridService) Login(ctx context.Context, code string) (model.CityGridSession, error) {
+	if strings.TrimSpace(code) != code || len(code) == 0 || len(code) > 256 {
+		return model.CityGridSession{}, ErrCityGridInvalid
+	}
+	query := url.Values{"appid": {s.appID}, "secret": {s.appSecret}, "js_code": {code}, "grant_type": {"authorization_code"}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.loginEndpoint+"?"+query.Encode(), nil)
+	if err != nil {
+		return model.CityGridSession{}, ErrCityGridWeChat
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		// 上游请求 URL 带 AppSecret，不能把底层错误传出去。
+		return model.CityGridSession{}, ErrCityGridWeChat
+	}
+	defer resp.Body.Close()
+	var result struct {
+		OpenID  string `json:"openid"`
+		ErrCode int    `json:"errcode"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result) != nil {
+		return model.CityGridSession{}, ErrCityGridWeChat
+	}
+	switch result.ErrCode {
+	case 40029, 40163:
+		return model.CityGridSession{}, ErrCityGridUnauthorized
+	case 0:
+		if result.OpenID == "" || len(result.OpenID) > 128 {
+			return model.CityGridSession{}, ErrCityGridWeChat
+		}
+	default:
+		return model.CityGridSession{}, ErrCityGridWeChat
+	}
+	var token [32]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		return model.CityGridSession{}, err
+	}
+	now := time.Now()
+	expires := now.Add(cityGridSessionTTL).UnixMilli()
+	hash := sha256.Sum256(token[:])
+	playerID, err := s.store.CreateSession(ctx, s.appID+":"+result.OpenID, hash[:], now.UnixMilli(), expires)
+	if err != nil {
+		return model.CityGridSession{}, err
+	}
+	return model.CityGridSession{PlayerID: playerID, Token: hex.EncodeToString(token[:]), ExpiresAtMS: expires}, nil
+}
+
+func (s *CityGridService) Authenticate(ctx context.Context, token string) (int64, error) {
+	if len(token) != 64 {
+		return 0, ErrCityGridUnauthorized
+	}
+	decoded, err := hex.DecodeString(token)
+	if err != nil {
+		return 0, ErrCityGridUnauthorized
+	}
+	hash := sha256.Sum256(decoded)
+	playerID, err := s.store.SessionPlayer(ctx, hash[:], time.Now().UnixMilli())
+	if err == nil && playerID == 0 {
+		return 0, ErrCityGridUnauthorized
+	}
+	return playerID, err
+}
+
+func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run model.CityGridRun) (model.CityGridSummary, error) {
+	if run.City != model.CityGridBeijing || !cityGridRunID.MatchString(run.RunID) || len(run.Points) < 2 || len(run.Points) > cityGridMaxPoints {
+		return model.CityGridSummary{}, ErrCityGridInvalid
+	}
+	cells := make([]model.CityGridCoordinate, 0, len(run.Points))
+	seen := make(map[model.CityGridCoordinate]bool)
+	var distance float64
+	var duration int64
+	for i, point := range run.Points {
+		if !cityGridInBeijing(point.Latitude, point.Longitude) || point.TimestampMS <= 0 {
+			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹点须在北京支持范围内并包含时间戳", ErrCityGridInvalid)
+		}
+		if i == 0 {
+			continue
+		}
+		previous := run.Points[i-1]
+		delta := point.TimestampMS - previous.TimestampMS
+		if delta <= 0 {
+			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹时间须递增", ErrCityGridInvalid)
+		}
+		if point.SegmentStart {
+			continue
+		}
+		meters := cityGridDistance(previous, point)
+		if delta > (2*time.Minute).Milliseconds() || meters > 12*float64(delta)/1000 {
+			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹采样间隔或速度超出范围", ErrCityGridInvalid)
+		}
+		duration += delta
+		if meters <= 0.5 {
+			continue
+		}
+		distance += meters
+		cell := cityGridCellOf(point.Latitude, point.Longitude)
+		if !seen[cell] {
+			seen[cell] = true
+			cells = append(cells, cell)
+		}
+	}
+	if distance < 1 || duration > (4*time.Hour).Milliseconds() {
+		return model.CityGridSummary{}, fmt.Errorf("%w：轨迹里程或用时超出范围", ErrCityGridInvalid)
+	}
+	last := run.Points[len(run.Points)-1]
+	now := time.Now()
+	if last.TimestampMS > now.Add(time.Minute).UnixMilli() {
+		return model.CityGridSummary{}, fmt.Errorf("%w：轨迹时间超前", ErrCityGridInvalid)
+	}
+	encoded, err := json.Marshal(run)
+	if err != nil {
+		return model.CityGridSummary{}, err
+	}
+	hash := sha256.Sum256(encoded)
+	return s.store.SettleRun(ctx, playerID, hash[:], cells, cityGridCellOf(last.Latitude, last.Longitude), model.CityGridSummary{
+		RunID: run.RunID, City: run.City, Distance: int(math.Round(distance)), DurationMS: duration, SettledAtMS: now.UnixMilli(),
+	})
+}
+
+func (s *CityGridService) NearbyCells(ctx context.Context, city string, lat, lng float64, radius int) ([]model.CityGridCell, error) {
+	if city != model.CityGridBeijing || !cityGridInBeijing(lat, lng) || radius < 1 || radius > 24 {
+		return nil, ErrCityGridInvalid
+	}
+	return s.store.NearbyCells(ctx, city, cityGridCellOf(lat, lng), radius)
+}
+
+func (s *CityGridService) Leaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
+	if city != model.CityGridBeijing || limit < 1 || limit > 100 {
+		return nil, ErrCityGridInvalid
+	}
+	return s.store.Leaderboard(ctx, city, limit)
+}
+
+func cityGridInBeijing(lat, lng float64) bool {
+	// 首版使用北京经纬度矩形范围。
+	return lat >= 39.4 && lat <= 41.1 && lng >= 115.4 && lng <= 117.6
+}
+
+func cityGridCellOf(lat, lng float64) model.CityGridCoordinate {
+	latStep := 100 / cityGridMetersDeg
+	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
+	return model.CityGridCoordinate{
+		Row: int(math.Floor((cityGridOriginLat - lat) / latStep)),
+		Col: int(math.Floor((lng - cityGridOriginLng) / lngStep)),
+	}
+}
+
+func cityGridDistance(a, b model.CityGridPoint) float64 {
+	meanLat := (a.Latitude + b.Latitude) / 2 * math.Pi / 180
+	return math.Hypot((a.Latitude-b.Latitude)*cityGridMetersDeg, (a.Longitude-b.Longitude)*cityGridMetersDeg*math.Cos(meanLat))
+}

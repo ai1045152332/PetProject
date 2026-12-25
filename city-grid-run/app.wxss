@@ -35,8 +35,8 @@ page {
   box-shadow: 0 0 0 1rpx rgba(15,23,42,0.12);
 }
 .btn {
-  background: #3b82f6;
-  color: #ffffff;
+  background: #e2e8f0;
+  color: #0f172a;
   border-radius: 20rpx;
   padding: 20rpx 28rpx;
   font-size: 28rpx;
@@ -44,7 +44,6 @@ page {
   text-align: center;
   border: none;
   line-height: 1.4;
-  box-shadow: 0 6rpx 18rpx rgba(59,130,246,0.2);
 }
 .btn::after { border: none; }
 .btn-ghost {

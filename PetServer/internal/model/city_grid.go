@@ -1,0 +1,53 @@
+package model
+
+const CityGridBeijing = "beijing"
+const CityGridCellArea = 10000
+
+type CityGridPoint struct {
+	Latitude     float64 `json:"latitude"`
+	Longitude    float64 `json:"longitude"`
+	TimestampMS  int64   `json:"timestampMs"`
+	SegmentStart bool    `json:"segmentStart,omitempty"` // 暂停恢复后的首个点
+}
+
+type CityGridRun struct {
+	RunID  string          `json:"runId"`
+	City   string          `json:"city"`
+	Points []CityGridPoint `json:"points"`
+}
+
+type CityGridCoordinate struct {
+	Row int `json:"row"`
+	Col int `json:"col"`
+}
+
+type CityGridCell struct {
+	CityGridCoordinate
+	PlayerID int64 `json:"playerId"`
+}
+
+type CityGridSummary struct {
+	RunID       string  `json:"runId"`
+	City        string  `json:"city"`
+	Distance    int     `json:"distance"` // 米
+	DurationMS  int64   `json:"durationMs"`
+	NewCells    int     `json:"newCells"`
+	TotalCells  int     `json:"totalCells"`
+	Area        int     `json:"area"`
+	NearbyRate  float64 `json:"nearbyRate"`
+	SettledAtMS int64   `json:"settledAtMs"`
+}
+
+type CityGridRank struct {
+	Rank     int    `json:"rank"`
+	PlayerID int64  `json:"playerId"`
+	Name     string `json:"name"`
+	Cells    int    `json:"cells"`
+	Area     int    `json:"area"`
+}
+
+type CityGridSession struct {
+	PlayerID    int64  `json:"playerId"`
+	Token       string `json:"token"`
+	ExpiresAtMS int64  `json:"expiresAtMs"`
+}

@@ -102,8 +102,12 @@ func New(
 	newsCtrl *controller.NewsController,
 	pushCtrl *controller.PushController,
 	siteVisitSvc *service.SiteVisitService,
+	cityGridCtrl *controller.CityGridController,
 ) http.Handler {
 	mux := http.NewServeMux()
+	if cityGridCtrl != nil {
+		cityGridCtrl.RegisterRoutes(mux)
+	}
 	mux.HandleFunc("/api/pet-images/", petImages.Handle)
 	mux.HandleFunc("/api/heartbeat", heartbeatCtrl.Report)
 	mux.HandleFunc("/api/devices", devicesCtrl.List)

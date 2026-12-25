@@ -27,7 +27,7 @@
   border-radius: 16rpx;
   font-size: 26rpx;
 }
-.rank-row.me { background: #eff6ff; }
+.rank-row.me { background: transparent; }
 .rank-no { width: 44rpx; text-align: center; color: #64748b; font-weight: 700; }
 .rank-name { flex: 1; font-weight: 500; }
 .rank-val { color: #475569; font-variant-numeric: tabular-nums; font-size: 24rpx; }

@@ -13,13 +13,13 @@
   width: 100%;
   border-radius: 20rpx;
   overflow: hidden;
-  border-top: 10rpx solid #3b82f6;
+  border-top: 10rpx solid #e2e8f0;
   box-shadow: 0 10rpx 30rpx rgba(15,23,42,0.1);
   background: #0f172a;
 }
 .share-top {
   padding: 28rpx 28rpx 24rpx;
-  background: rgba(59,130,246,0.28);
+  background: #0f172a;
   position: relative;
 }
 .share-title { font-size: 30rpx; font-weight: 700; color: #ffffff; }

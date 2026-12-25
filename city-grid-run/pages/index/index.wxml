@@ -5,9 +5,9 @@
         <view class="brand">城格跑</view>
         <view class="muted">跑过的地方，留下你的专属色</view>
       </view>
-      <view class="city-tag">{{cityName}}</view>
+      <view class="city-tag" style="background:{{theme.soft}};color:{{theme.main}};border-color:{{theme.border}}">{{cityName}}</view>
     </view>
-    <view class="challenge" wx:if="{{challengeArea}}">好友挑战：跑出 {{challengeArea}} m² 的地盘，来北京市超越 TA</view>
+    <view class="challenge" wx:if="{{challengeArea}}" style="background:{{theme.soft}};color:{{theme.main}};border-color:{{theme.border}}">好友挑战：跑出 {{challengeArea}} m² 的地盘，来北京市超越 TA</view>
   </view>
 
   <view class="card">
@@ -17,7 +17,7 @@
     </view>
     <view class="row" style="margin-top:16rpx">
       <view>
-        <view class="big">{{myArea}}</view>
+        <view class="big" style="color:{{theme.main}}">{{myArea}}</view>
         <view class="muted">累计占地 m²</view>
       </view>
       <view class="color-box">
@@ -34,11 +34,11 @@
   <view class="card">
     <view class="title">开始跑步</view>
     <view class="hint">首次进入按定位锁定城市，跑步与占地都发生在这座城市；支持手动切换城市，各城数据独立。当前为模拟定位版，前台持续采点。</view>
-    <button class="btn" style="margin-top:20rpx" bindtap="goRun">开始跑步占格</button>
+    <button class="btn" style="margin-top:20rpx;background:{{theme.main}};color:{{theme.on}};box-shadow:0 6rpx 18rpx {{theme.shadow}}" bindtap="goRun">开始跑步占格</button>
     <view class="btn-row">
-      <button class="btn btn-ghost" bindtap="goCityRank">城市榜</button>
-      <button class="btn btn-ghost" bindtap="goFriendRank">同城好友榜</button>
-      <button class="btn btn-ghost" bindtap="changeColor">换专属色</button>
+      <button class="btn btn-ghost" style="background:{{theme.soft}};color:{{theme.main}}" bindtap="goCityRank">城市榜</button>
+      <button class="btn btn-ghost" style="background:{{theme.soft}};color:{{theme.main}}" bindtap="goFriendRank">同城好友榜</button>
+      <button class="btn btn-ghost" style="background:{{theme.soft}};color:{{theme.main}}" bindtap="changeColor">换专属色</button>
     </view>
   </view>
 

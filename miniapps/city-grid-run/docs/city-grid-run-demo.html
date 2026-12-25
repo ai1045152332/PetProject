@@ -113,6 +113,17 @@
   .profile-section+.profile-section{margin-top:14px}
   .profile-section h2{margin:0 2px 7px;font-size:12px;font-weight:600;color:var(--sub)}
   .profile-card{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:14px;padding:12px;font-size:15px;font-weight:600}
+  .profile-card-button{width:100%;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+  .profile-card-button:active{background:#f5f7fa}
+  .profile-card-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+  .profile-card-copy small{font-size:10px;font-weight:400;color:var(--sub)}
+  .profile-chevron{flex:0 0 auto;width:7px;height:7px;margin-right:2px;border-top:1.5px solid #94a3b8;border-right:1.5px solid #94a3b8;transform:rotate(45deg)}
+  .profile-edit-option{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;padding:12px;border:1px solid #e5ebf3;border-radius:14px;background:#fff;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+  .profile-edit-option.selected{border-color:#9fc4f5;background:#f2f7ff}
+  .profile-edit-option img,.profile-edit-name-mark{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:50%;object-fit:cover;background:var(--accent-soft);color:var(--accent-text);font-weight:700}
+  .profile-edit-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+  .profile-edit-copy b{font-size:14px}.profile-edit-copy small{font-size:10px;color:var(--sub)}
+  .profile-save{width:100%;margin-top:14px}
   .profile-settings .kv{align-items:center;gap:12px}
   .profile-settings .btn{flex:none;padding:8px 12px}
   .profile-setting-trailing,.profile-color{display:flex;align-items:center;gap:8px}
@@ -222,7 +233,11 @@
         </section>
         <section class="profile-section">
           <h2>个人信息</h2>
-          <div class="profile-card"><img class="profile-avatar profile-avatar-image" id="profileAvatar" alt="测试玩家的个人头像"><span>测试玩家</span></div>
+          <button class="profile-card profile-card-button" id="profileCard" type="button" aria-label="编辑头像和昵称">
+            <img class="profile-avatar profile-avatar-image" id="profileAvatar" alt="测试玩家的个人头像">
+            <span class="profile-card-copy"><strong id="profileName">测试玩家</strong><small>点击设置微信头像和昵称</small></span>
+            <i class="profile-chevron" aria-hidden="true"></i>
+          </button>
         </section>
         <section class="profile-section">
           <h2>设置</h2>
@@ -255,6 +270,25 @@
           <div><span>移动距离</span><b id="detailDistance"></b></div>
           <div><span>每公里用时</span><b id="detailPace"></b></div>
         </div>
+      </div>
+    </div>
+    <div class="detail-mask" id="profileEditor" hidden>
+      <div class="detail-sheet">
+        <div class="detail-header">
+          <div><b>个人信息</b><small>点一下选择微信头像或昵称</small></div>
+          <button class="detail-close" id="profileEditorClose" type="button" aria-label="关闭">&times;</button>
+        </div>
+        <button class="profile-edit-option" id="useWechatAvatar" type="button">
+          <img id="editorAvatar" alt="微信头像">
+          <span class="profile-edit-copy"><b>微信头像</b><small>点击使用微信头像</small></span>
+          <i class="profile-chevron" aria-hidden="true"></i>
+        </button>
+        <button class="profile-edit-option" id="useWechatName" type="button">
+          <span class="profile-edit-name-mark" aria-hidden="true">名</span>
+          <span class="profile-edit-copy"><b id="editorName">点击选择微信昵称</b><small>使用当前微信昵称</small></span>
+          <i class="profile-chevron" aria-hidden="true"></i>
+        </button>
+        <button class="btn btn-primary profile-save" id="profileSave" type="button">保存资料</button>
       </div>
     </div>
   </div>
@@ -362,13 +396,16 @@
   }
   function fmtArea(cells){
     var areaM2 = cells * CELL_M * CELL_M;
-    var value = String(areaM2);
-    var unit = 'm²';
+    var value, unit;
     if (areaM2 >= 1000000) {
-      value = (areaM2 / 1000000).toFixed(2);
+      value = String(Number((areaM2 / 1000000).toFixed(1)));
       unit = 'km²';
     } else if (areaM2 >= 10000) {
-      value = areaM2 / 10000 + ' 万';
+      value = String(Number((areaM2 / 10000).toFixed(1))) + '万';
+      unit = 'm²';
+    } else {
+      value = String(areaM2);
+      unit = 'm²';
     }
     return { value: value, unit: unit, text: value + ' ' + unit };
   }
@@ -386,6 +423,7 @@
   var timer = null;
   var map = null, polygonLayer = null, gridLayer = null, runnerLayer = null, avatarLayer = null;
   var avatarImages = {};
+  var activeTab = 'run';
   var useFallback = false;
   var fc = document.getElementById('fallbackCanvas');
   var fctx = fc.getContext('2d');
@@ -632,7 +670,7 @@
     gridLayer.setGeometries(gridEdges(c, map.getZoom() >= 16).map(function(edge, index){
       return { id:'edge'+index, styleId:edge.style, paths:edge.points.map(function(pt){ return new TMap.LatLng(pt.lat, pt.lng); }) };
     }));
-    runnerLayer.setGeometries([{ id:'runner', styleId:'me', position: new TMap.LatLng(runner.lat, runner.lng) }]);
+    runnerLayer.setGeometries(activeTab === 'run' ? [{ id:'runner', styleId:'me', position: new TMap.LatLng(runner.lat, runner.lng) }] : []);
     avatarLayer.setGeometries(visibleAvatars().map(function(cluster, index){
       return { id:'avatar' + index, styleId:cluster.owner, position: new TMap.LatLng(cluster.lat, cluster.lng) };
     }));
@@ -711,10 +749,12 @@
       fctx.lineWidth = 3;
       fctx.stroke();
     });
-    var me = project(runner, w, h, ppm);
-    fctx.beginPath(); fctx.arc(me.x, me.y, 9, 0, Math.PI*2);
-    fctx.fillStyle = byId.me.color; fctx.fill();
-    fctx.lineWidth = 3; fctx.strokeStyle = '#fff'; fctx.stroke();
+    if (activeTab === 'run'){
+      var me = project(runner, w, h, ppm);
+      fctx.beginPath(); fctx.arc(me.x, me.y, 9, 0, Math.PI*2);
+      fctx.fillStyle = byId.me.color; fctx.fill();
+      fctx.lineWidth = 3; fctx.strokeStyle = '#fff'; fctx.stroke();
+    }
   }
   function render(){
     if (useFallback) renderFallback(); else renderTMap();
@@ -898,6 +938,7 @@
       document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('on'); });
       document.querySelectorAll('.pane').forEach(function(p){ p.classList.remove('on'); });
       el.classList.add('on');
+      activeTab = el.dataset.tab;
       var phone = el.closest('.phone');
       phone.classList.toggle('rank-scroll', el.dataset.tab === 'city' || el.dataset.tab === 'friend' || el.dataset.tab === 'card');
       phone.querySelector('.phone-viewport').scrollTop = 0;
@@ -940,6 +981,33 @@
     render();
   });
   document.getElementById('shareCard').addEventListener('click', openDetail);
+  document.getElementById('profileCard').addEventListener('click', function(){
+    document.getElementById('editorAvatar').src = document.getElementById('profileAvatar').src;
+    document.getElementById('editorName').textContent = '点击选择微信昵称';
+    document.getElementById('useWechatAvatar').classList.remove('selected');
+    document.getElementById('useWechatName').classList.remove('selected');
+    document.getElementById('profileEditor').hidden = false;
+  });
+  document.getElementById('profileEditorClose').addEventListener('click', function(){
+    document.getElementById('profileEditor').hidden = true;
+  });
+  document.getElementById('profileEditor').addEventListener('click', function(event){
+    if (event.target === this) this.hidden = true;
+  });
+  document.getElementById('useWechatAvatar').addEventListener('click', function(){
+    this.classList.add('selected');
+    this.querySelector('small').textContent = '已使用微信头像';
+  });
+  document.getElementById('useWechatName').addEventListener('click', function(){
+    this.classList.add('selected');
+    document.getElementById('editorName').textContent = '微信用户';
+    this.querySelector('small').textContent = '已选择微信昵称';
+  });
+  document.getElementById('profileSave').addEventListener('click', function(){
+    var chosenName = document.getElementById('editorName').textContent;
+    if (chosenName !== '点击选择微信昵称') document.getElementById('profileName').textContent = chosenName;
+    document.getElementById('profileEditor').hidden = true;
+  });
   document.getElementById('detailClose').addEventListener('click', function(){
     document.getElementById('detailSheet').hidden = true;
   });

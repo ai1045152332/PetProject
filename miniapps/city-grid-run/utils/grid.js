@@ -11,13 +11,16 @@ const LAT_STEP = CELL_METERS / M_PER_DEG_LAT;
 const LNG_STEP = CELL_METERS / M_PER_DEG_LNG;
 
 function formatArea(areaM2) {
-  let value = String(areaM2);
-  let unit = 'm²';
+  let value, unit;
   if (areaM2 >= 1000000) {
-    value = (areaM2 / 1000000).toFixed(2);
+    value = String(Number((areaM2 / 1000000).toFixed(1)));
     unit = 'km²';
   } else if (areaM2 >= 10000) {
-    value = areaM2 / 10000 + ' 万';
+    value = String(Number((areaM2 / 10000).toFixed(1))) + '万';
+    unit = 'm²';
+  } else {
+    value = String(areaM2);
+    unit = 'm²';
   }
   return { value, unit, text: value + ' ' + unit };
 }

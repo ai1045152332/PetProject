@@ -17,7 +17,7 @@
           enable-zoom="{{true}}"
           enable-scroll="{{true}}"
         >
-          <cover-view wx:if="{{positionKnown && !mapMoved}}" class="runner" style="background:{{myColor}}"></cover-view>
+          <cover-view wx:if="{{positionKnown && !mapMoved && tab === 'run'}}" class="runner" style="background:{{myColor}}"></cover-view>
           <cover-view class="city-pill"><cover-view class="dot"></cover-view><cover-view>北京市</cover-view></cover-view>
           <cover-view class="mode-pill" bindtap="toggleTestMode"><cover-view class="mode-dot {{testMode ? 'test' : 'real'}}"></cover-view><cover-view>{{testMode ? '测试模式' : '真实模式'}}</cover-view></cover-view>
           <cover-view class="locate-btn" bindtap="locateMe">
@@ -36,7 +36,7 @@
               <image class="view-avatar-image" src="{{item.avatarUrl}}" mode="aspectFill"></image>
             </view>
           </view>
-          <view wx:if="{{positionKnown}}" class="runner" style="background:{{myColor}}"></view>
+          <view wx:if="{{positionKnown && tab === 'run'}}" class="runner" style="background:{{myColor}}"></view>
           <view class="city-pill"><view class="dot"></view><text>北京市</text></view>
           <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
           <view class="locate-btn" bindtap="locateMe">
@@ -138,12 +138,14 @@
           <view wx:else class="pane profile-pane">
             <view class="profile-section profile-info-section">
               <view class="profile-section-title">个人信息</view>
-              <view class="profile-card">
+              <view class="profile-card {{testMode ? 'profile-card-disabled' : ''}}" hover-class="{{testMode ? 'none' : 'profile-card-pressed'}}" aria-role="button" aria-label="{{testMode ? '个人信息' : '编辑头像和昵称'}}" bindtap="openAuthSheet">
                 <image wx:if="{{avatarUrl}}" class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
                 <view wx:else class="profile-avatar profile-placeholder"><view class="profile-head"></view><view class="profile-body"></view></view>
                 <view class="profile-details">
                   <view class="profile-name">{{testMode ? '测试玩家' : (nickname || '微信玩家')}}</view>
+                  <view class="profile-sub">{{testMode ? '测试模式使用模拟资料' : (nickname && avatarUrl ? '点击修改头像或昵称' : '点击设置微信头像和昵称')}}</view>
                 </view>
+                <view wx:if="{{!testMode}}" class="profile-chevron" aria-hidden="true"></view>
               </view>
             </view>
             <view class="profile-section profile-share-section">
@@ -182,10 +184,6 @@
             <view class="profile-section profile-settings-section">
               <view class="profile-section-title">设置</view>
               <view class="details-group profile-settings">
-                <view wx:if="{{!testMode && !needLogin}}" class="kv profile-setting">
-                  <text>微信资料</text>
-                  <button class="profile-edit" bindtap="openAuthSheet" disabled="{{tracking}}">{{nickname && avatarUrl ? '编辑资料' : '完善资料'}}</button>
-                </view>
                 <view class="kv profile-setting">
                   <text>地图颜色</text>
                   <view class="profile-setting-trailing">
@@ -236,11 +234,11 @@
     <view class="login-card">
       <view class="login-logo">◎</view>
       <view class="login-title">{{editingProfile ? '个人资料' : '微信登录'}}</view>
-      <view class="login-desc">{{editingProfile ? '头像和昵称会显示在城市榜。' : '登录后即可记录移动里程和占领的格子。'}}</view>
+      <view class="login-desc">{{editingProfile ? '点一下头像选择微信头像，点一下昵称选择微信昵称。' : '登录后即可记录移动里程和占领的格子。'}}</view>
       <form wx:if="{{editingProfile}}" class="login-form" bindsubmit="saveRunnerProfile">
         <button class="avatar-pick" open-type="chooseAvatar" bind:chooseavatar="onChooseAvatar" disabled="{{authorizing}}">
           <image wx:if="{{avatarPath || avatarUrl}}" class="avatar-img" src="{{avatarPath || avatarUrl}}" mode="aspectFill"></image>
-          <view wx:else class="avatar-placeholder">选择头像</view>
+          <view wx:else class="avatar-placeholder">选择微信头像</view>
         </button>
         <input class="nickname-input" name="nickname" type="nickname" value="{{draftNickname}}" placeholder="选择微信昵称" maxlength="32" disabled="{{authorizing}}" />
         <button class="login-btn" form-type="submit" loading="{{authorizing}}" disabled="{{authorizing}}"><text>保存资料</text></button>

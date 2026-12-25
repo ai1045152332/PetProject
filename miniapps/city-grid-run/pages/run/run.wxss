@@ -331,6 +331,8 @@
   border-radius: 28rpx;
   background: #fff;
 }
+.profile-card-pressed { background: #f5f7fa; }
+.profile-card-disabled { opacity: .88; }
 .profile-avatar { display: block; width: 76rpx; height: 76rpx; flex: 0 0 76rpx; border-radius: 50%; }
 .profile-placeholder { position: relative; background: var(--ui-accent-soft); }
 .profile-head, .profile-body { position: absolute; left: 50%; transform: translateX(-50%); background: var(--ui-accent); }
@@ -338,6 +340,8 @@
 .profile-body { bottom: 16rpx; width: 36rpx; height: 20rpx; border-radius: 18rpx 18rpx 8rpx 8rpx; }
 .profile-details { flex: 1; min-width: 0; }
 .profile-name { color: var(--ui-ink); font-size: 30rpx; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-sub { margin-top: 6rpx; color: var(--ui-text); font-size: 22rpx; }
+.profile-chevron { flex: 0 0 auto; width: 14rpx; height: 14rpx; margin-right: 4rpx; border-top: 3rpx solid #94a3b8; border-right: 3rpx solid #94a3b8; transform: rotate(45deg); }
 .profile-setting > text { flex-shrink: 0; color: var(--ui-ink); }
 .profile-setting-trailing { display: flex; align-items: center; justify-content: flex-end; gap: 14rpx; min-width: 0; }
 .profile-setting-value { font-size: 24rpx; white-space: nowrap; }

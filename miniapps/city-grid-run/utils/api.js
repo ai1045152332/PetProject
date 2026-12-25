@@ -31,7 +31,7 @@ function hasAuth() {
   return !!store.getProfile(false).authorized;
 }
 
-// 首次登录由用户点击触发，已有授权时 getSession 可以续期。
+// 进入真实模式时可自动登录，已有授权时 getSession 可以续期。
 function login() {
   if (loginPromise) return loginPromise;
   loginPromise = new Promise((resolve, reject) => {

@@ -124,7 +124,7 @@ Page({
       showAvatarOnGrid: profile.showAvatarOnGrid === true,
       showColorPicker: false, colorChoices: colors.colorChoices(),
       mapMarkers: [], viewAvatars: [],
-      distance: 0, pace: '--', runBtnText: '开始占地', statusText: needLogin ? '请先授权登录' : '准备出发'
+      distance: 0, pace: '--', runBtnText: '开始占地', statusText: needLogin ? '正在登录微信' : '准备出发'
     });
     this.refreshColor();
     this.refreshLatestResult();
@@ -134,7 +134,10 @@ Page({
       if (startSimulation) this.prepareTestRun();
       else this.applyTestOrigin(loc.MOCK_START, false);
     } else {
-      if (needLogin) return;
+      if (needLogin) {
+        this.loginWithWeChat();
+        return;
+      }
       if (this.pendingRun) this.setData({ runBtnText: '重试上传', statusText: '有一条待上传战绩', canDiscardRun: true });
       this.locateCurrent(false);
       if (this.data.tab === 'city') this.loadCityRanks();
@@ -601,7 +604,7 @@ Page({
     if (!this.data.needLogin || this.data.testMode || this.authorizing) return;
     const version = this.modeVersion;
     this.authorizing = true;
-    this.setData({ authorizing: true, loginError: '' });
+    this.setData({ authorizing: true, statusText: '正在登录微信' });
     try {
       const { playerId } = await api.login();
       if (version !== this.modeVersion) return;
@@ -622,7 +625,10 @@ Page({
       this.buildRender();
       this.redeemPendingInvite();
     } catch (err) {
-      if (version === this.modeVersion) this.setData({ loginError: (err && err.message) || '登录失败，请重试' });
+      if (version === this.modeVersion) this.setData({
+        statusText: '请先微信登录',
+        loginError: (err && err.message) || '登录失败，请重试'
+      });
     } finally {
       this.authorizing = false;
       if (version === this.modeVersion) this.setData({ authorizing: false });

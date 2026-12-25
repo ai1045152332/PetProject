@@ -237,7 +237,7 @@
   </view>
 
   <!-- 真实模式未登录：地图可见，但用户登录后才能开始占地 -->
-  <view wx:if="{{!testMode && (needLogin || editingProfile)}}" class="login-mask">
+  <view wx:if="{{!testMode && ((needLogin && loginError) || editingProfile)}}" class="login-mask">
     <view class="login-card">
       <view class="login-logo">◎</view>
       <view class="login-title">{{editingProfile ? '个人资料' : '微信登录'}}</view>

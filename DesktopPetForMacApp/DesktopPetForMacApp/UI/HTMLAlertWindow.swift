@@ -997,6 +997,9 @@ class HTMLAlertWindow: NSWindow {
     private func setupWebView(title: String, htmlBody: String, isInputMode: Bool, isTodoMode: Bool = false, okLabel: String? = nil, isWordLearningMode: Bool = false, isProblemMode: Bool = false, isFriendRequestMode: Bool = false, isTodoReminderMode: Bool = false, onCityQuery: ((String) -> Void)? = nil, hideCloseButton: Bool = false) {
         let config = WKWebViewConfiguration()
         config.setValue(false, forKey: "drawsBackground")
+        // 存下城市查询回调：ConfirmMessageHandler 走 self.onCityQuery 分支，
+        // 漏存会掉进 onConfirm 分支直接 closeWindow（表现为回车/点「查询天气」整个框消失）
+        self.onCityQuery = onCityQuery
 
         let closeHandler = CloseMessageHandler { [weak self] in
             DispatchQueue.main.async {

@@ -72,6 +72,12 @@ func buildDeps() (*deps, func(), error) {
 	// 兼容旧的 PETSERVER_ADMIN_TOKEN（作为密码来源）
 	adminUser := os.Getenv("PETSERVER_ADMIN_USER")
 	adminPass := envOrDefault("PETSERVER_ADMIN_PASSWORD", os.Getenv("PETSERVER_ADMIN_TOKEN"))
+	// 托管发布环境不会注入自定义环境变量，兜底一个默认密码以保证审核后台可用；
+	// 自建部署请务必通过 PETSERVER_ADMIN_PASSWORD 覆盖。
+	if adminPass == "" {
+		adminPass = "admin123"
+		log.Printf("[admin] 未配置 PETSERVER_ADMIN_PASSWORD，使用默认后台密码（请尽快修改）")
+	}
 	// 会话持久化：服务重启/重新部署后登录态不丢
 	authSvc := service.NewAuthService(adminUser, adminPass, "data/sessions.json")
 

@@ -42,3 +42,4 @@ DesktopPetForMacApp/dist/
 
 # Local integration-test app, credentials and server data
 /.local-test/
+/.workbuddy/

@@ -50,7 +50,7 @@ Module._load = function (request) {
   return origLoad.apply(this, arguments);
 };
 
-const chat = require(path.join(__dirname, '..', 'src', 'main', 'friend-chat-window.js'));
+const chat = require(path.join(__dirname, '..', 'src', 'main', 'social', 'friend-chat-window.js'));
 
 let failed = 0;
 function check(name, condition) {

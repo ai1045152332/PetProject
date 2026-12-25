@@ -47,12 +47,12 @@ done
 say() { printf '%s\n' "$*"; }
 fail() { say "❌ $*"; exit 1; }
 
-[ -d "$ELECTRON_DIR" ] || fail "未找到 Electron 工程：$ELECTRON_DIR（可用 CUTE_PET_REPO 指定仓库）"
+[ -d "$ELECTRON_DIR" ] || fail "未找到 Electron 工程：${ELECTRON_DIR}（可用 CUTE_PET_REPO 指定仓库）"
 [ -f "$ELECTRON_DIR/package.json" ] || fail "缺少 $ELECTRON_DIR/package.json"
 
 if [ -n "$NEW_VERSION" ]; then
   if ! printf '%s' "$NEW_VERSION" | grep -Eq '^[0-9]+(\.[0-9]+)+(-[A-Za-z0-9.]+)?$'; then
-    fail "版本号格式不对：$NEW_VERSION（例：0.0.5，本机验证包可用 0.0.5-test）"
+    fail "版本号格式不对：${NEW_VERSION}（例：0.0.5，本机验证包可用 0.0.5-test）"
   fi
 fi
 
@@ -66,11 +66,11 @@ case "$ARCH" in
 esac
 case "$TARGET_ARCH" in
   both|arm64|x64|universal) ;;
-  *) fail "未知架构：$TARGET_ARCH（可选 both / arm64 / x64 / universal）" ;;
+  *) fail "未知架构：${TARGET_ARCH}（可选 both / arm64 / x64 / universal）" ;;
 esac
 say "Electron 工程     : $ELECTRON_DIR"
 say "当前 package 版本 : $CUR_VERSION"
-say "本次打包版本      : $TARGET_VERSION（架构：$TARGET_ARCH；本机 $ARCH_LABEL）"
+say "本次打包版本      : ${TARGET_VERSION}（架构：${TARGET_ARCH}；本机 ${ARCH_LABEL}）"
 
 if [ "$DRY_RUN" = "1" ]; then
   say ""
@@ -127,9 +127,9 @@ case "$TARGET_ARCH" in
   universal) BUILD_ARGS=(--universal) ;;
 esac
 CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac -- -c.dmg.icon="$ICON_REAL" "${BUILD_ARGS[@]}" > "$LOG" 2>&1 \
-  || { rm -rf "$ICON_TMP_DIR"; tail -30 "$LOG"; fail "打包失败（日志 $LOG）"; }
+  || { rm -rf "$ICON_TMP_DIR"; tail -30 "$LOG"; fail "打包失败（日志 ${LOG}）"; }
 rm -rf "$ICON_TMP_DIR"
-say "   打包完成（日志 $LOG）"
+say "   打包完成（日志 ${LOG}）"
 
 # 3.5 统一产物名：electron-builder 会把 1.1.001 规范化成 1.1.1，x64 的 dmg 还不带架构后缀。
 # 这里按「架构」重命名成 DesktopPet-<原样版本>-<arch>.dmg / -<arch>-mac.zip，后续发布脚本只认这套名字。
@@ -160,13 +160,55 @@ for name in sorted(os.listdir(dist)):
         print(f'   renamed: {name} -> {target}')
 PY
 
+# 3.6 每个 dmg 附带一个「免命令安装 zip」：App + 双击我安装.command。
+# 未签名 App 经微信/浏览器/AirDrop 传到任何机器都会被加 com.apple.quarantine 而报「已损坏」，
+# 对方解压后双击脚本（走系统终端执行，不被拦）→ 装进应用程序 + 清隔离 + 直接启动。
+for DMG in "$DIST_DIR"/DesktopPet-*.dmg; do
+  [ -e "$DMG" ] || continue
+  BASE=$(basename "$DMG" .dmg)
+  MNT=$(mktemp -d)
+  if ! hdiutil attach -nobrowse -readonly "$DMG" -mountpoint "$MNT" >/dev/null 2>&1; then
+    say "   ⚠️ $BASE 挂载失败，跳过安装包"
+    continue
+  fi
+  STAGE=$(mktemp -d)
+  ditto "$MNT/cute pet.app" "$STAGE/cute pet.app"
+  cat > "$STAGE/双击我安装.command" <<'SH'
+#!/bin/bash
+# cute pet 一键安装：把同目录的 App 装进「应用程序」并清除网络隔离标记
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+APP="$DIR/cute pet.app"
+DEST="/Applications/cute pet.app"
+
+echo "🐱 正在安装 cute pet …"
+if [ ! -d "$APP" ]; then
+  echo "❌ 没找到同目录的 cute pet.app，请先完整解压安装包再双击本脚本"
+  read -r -p "按回车退出" _
+  exit 1
+fi
+
+ditto "$APP" "$DEST"
+# 微信/浏览器/AirDrop 传来的文件会带 com.apple.quarantine，清掉才能正常打开
+xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+open "$DEST"
+echo "✅ 安装完成，cute pet 已启动。以后从「应用程序」里打开即可。"
+echo "本窗口可以关闭了。"
+SH
+  chmod +x "$STAGE/双击我安装.command"
+  (cd "$STAGE" && ditto -c -k --sequesterRsrc . "$DIST_DIR/${BASE}-免命令安装.zip")
+  hdiutil detach "$MNT" -quiet 2>/dev/null || true
+  say "   附带安装包：${BASE}-免命令安装.zip"
+done
+
 # 4. 汇总产物
 say ""
 say "产物清单："
-find "$DIST_DIR" -maxdepth 1 \( -name "*.dmg" -o -name "*-mac.zip" \) -print0 | while IFS= read -r -d '' f; do
+find "$DIST_DIR" -maxdepth 1 \( -name "*.dmg" -o -name "*-mac.zip" -o -name "*-免命令安装.zip" \) -print0 | while IFS= read -r -d '' f; do
   size=$(stat -f%z "$f" 2>/dev/null || stat -c%s "$f")
   mb=$(python3 -c "import sys; print(f'{int(sys.argv[1])/1024/1024:.1f}')" "$size")
   case "$(basename "$f")" in
+    *免命令安装.zip) kind="一键安装包（发给别人用这个：解压双击脚本即可）" ;;
     *.dmg) kind="安装镜像（拖进「应用程序」）" ;;
     *) kind="自动更新包（本地验证用不到）" ;;
   esac

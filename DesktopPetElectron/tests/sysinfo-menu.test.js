@@ -364,7 +364,8 @@ function loadTray(platform) {
     buildSysInfoTemplate: sysInfoTpl,
   });
   check('主菜单第一项是「系统信息」二级菜单', tpl[0].label === '系统信息' && Array.isArray(tpl[0].submenu));
-  check('系统信息注入后菜单总项数为 7', tpl.length === 7);
+  // 「检查更新」入口与配套分隔线已移除（改由服务端推送触发），现菜单 = 系统信息/显隐/设置/分隔线/退出
+  check('系统信息注入后菜单总项数为 5', tpl.length === 5);
 }
 
 // win：setTitle 不生效（防图标被文字替换）；菜单打开期间每秒重建 contextMenu

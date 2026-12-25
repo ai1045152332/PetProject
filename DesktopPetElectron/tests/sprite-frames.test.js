@@ -6,7 +6,7 @@
 
 const path = require('path');
 
-const MODULE_PATH = path.join(__dirname, '..', 'src', 'main', 'sprite-frames.js');
+const MODULE_PATH = path.join(__dirname, '..', 'src', 'main', 'core', 'sprite-frames.js');
 const { readFrameCounts, countFrames } = require(MODULE_PATH);
 
 let failed = 0;

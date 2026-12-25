@@ -59,6 +59,9 @@ final class SettingsPanel: NSPanel, NSTextFieldDelegate {
     private weak var petNameSaveBtn: NSButton?
     private var intervalButtons: [(Int, NSButton)] = []
     private weak var customIntervalField: NSTextField?
+    private weak var customIntervalApplyButton: NSButton?
+    private weak var waterToggle: ToggleSwitch?
+    private weak var waterDescLabel: NSTextField?
     /// 宠物状态分区：当前状态指示标签
     private weak var currentStateBadge: NSTextField?
     /// 自定义状态图片说明标签（随权限切换解锁提示）
@@ -1076,16 +1079,26 @@ let arw = accessRow.bounds.width
         waterDesc.textColor = .tertiaryLabelColor
         waterDesc.frame = NSRect(x: 14, y: 56, width: 260, height: 15)
         waterCard.addSubview(waterDesc)
+        waterDescLabel = waterDesc
 
-        let currentInterval = viewModel?.reminderInterval ?? PetViewModel.defaultReminderInterval
-        let currentLabel = NSTextField(labelWithString: "当前：\(currentInterval) 分钟")
+        let currentLabel = NSTextField(labelWithString: "")
         currentLabel.font = .systemFont(ofSize: 12, weight: .medium)
         currentLabel.textColor = .controlAccentColor
         currentLabel.alignment = .right
-        currentLabel.frame = NSRect(x: wcw - 16 - 140, y: 70, width: 140, height: 18)
+        currentLabel.frame = NSRect(x: wcw - 16 - 52 - 12 - 140, y: 70, width: 140, height: 18)
         currentLabel.autoresizingMask = .minXMargin
         waterCard.addSubview(currentLabel)
         currentIntervalLabel = currentLabel
+
+        let waterToggle = ToggleSwitch(frame: NSRect(x: wcw - 16 - 52, y: 70, width: 52, height: 26))
+        waterToggle.autoresizingMask = .minXMargin
+        waterToggle.isOn = viewModel?.waterReminderEnabled ?? true
+        waterToggle.onToggle = { [weak self] on in
+            self?.viewModel?.waterReminderEnabled = on
+            self?.refreshWaterControls()
+        }
+        waterCard.addSubview(waterToggle)
+        self.waterToggle = waterToggle
 
         // 控制行：预设按钮 + 自定义输入 + 应用
         let presets = [15, 30, 45, 60]
@@ -1118,6 +1131,7 @@ let arw = accessRow.bounds.width
         applyBtn.bezelStyle = .rounded
         applyBtn.autoresizingMask = .minXMargin
         waterCard.addSubview(applyBtn)
+        customIntervalApplyButton = applyBtn
 
         let fieldW: CGFloat = 66
         let field = NSTextField(frame: NSRect(x: wcw - 16 - applyW - 8 - fieldW, y: 12, width: fieldW, height: ctrlH))
@@ -1126,11 +1140,13 @@ let arw = accessRow.bounds.width
         field.bezelStyle = .roundedBezel
         field.placeholderString = "自定义"
         field.delegate = self
+        field.target = self
+        field.action = #selector(applyCustomInterval(_:))
         field.autoresizingMask = .minXMargin
         waterCard.addSubview(field)
         customIntervalField = field
 
-        refreshIntervalButtons(currentInterval: currentInterval)
+        refreshWaterControls()
 
         // ═══ 卡片 2：天气提醒（仅解锁可用；天气接口按量付费）═══
         let weatherCard = makeStackRow(height: 104)
@@ -1300,7 +1316,7 @@ let arw = accessRow.bounds.width
         // 点击预设立即生效，无需再点「应用」
         viewModel?.reminderInterval = minutes
         viewModel?.restartDrinkWaterReminder()
-        refreshIntervalButtons(currentInterval: minutes)
+        refreshWaterControls()
         // 清空自定义输入并取消其焦点，避免残留高亮闪烁的输入光标
         if let field = customIntervalField {
             field.stringValue = ""
@@ -1312,21 +1328,42 @@ let arw = accessRow.bounds.width
     }
 
     @objc private func applyCustomInterval(_ sender: Any?) {
-        guard let field = customIntervalField,
-              let value = Int(field.stringValue), value >= 1, value <= 120 else { return }
+        saveCustomInterval(showValidationFeedback: true)
+    }
+
+    private func saveCustomInterval(showValidationFeedback: Bool) {
+        guard let field = customIntervalField else { return }
+        let input = field.currentEditor()?.string ?? field.stringValue
+        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard let value = DrinkWaterReminderConfiguration.parseInterval(input) else {
+            currentIntervalLabel?.stringValue = "请输入 1–120 分钟"
+            currentIntervalLabel?.textColor = .systemRed
+            if showValidationFeedback { NSSound.beep() }
+            return
+        }
+        field.stringValue = ""
         viewModel?.reminderInterval = value
         viewModel?.restartDrinkWaterReminder()
-        refreshIntervalButtons(currentInterval: value)
-        field.stringValue = ""
+        refreshWaterControls()
         field.resignFirstResponder()
         field.window?.makeFirstResponder(nil)
     }
 
-    private func refreshIntervalButtons(currentInterval: Int) {
-        // 同步「当前提醒间隔」文案
-        currentIntervalLabel?.stringValue = "当前：\(currentInterval) 分钟"
+    private func refreshWaterControls() {
+        let enabled = viewModel?.waterReminderEnabled ?? true
+        let currentInterval = viewModel?.reminderInterval ?? PetViewModel.defaultReminderInterval
+        waterToggle?.isOn = enabled
+        waterDescLabel?.stringValue = enabled
+            ? "每隔一段时间提醒你起身喝水"
+            : "已关闭，不会再弹出喝水提醒"
+        currentIntervalLabel?.stringValue = enabled ? "当前：\(currentInterval) 分钟" : "当前：已关闭"
+        currentIntervalLabel?.textColor = enabled ? .controlAccentColor : .secondaryLabelColor
+        customIntervalField?.isEnabled = enabled
+        customIntervalApplyButton?.isEnabled = enabled
         for (minutes, btn) in intervalButtons {
-            let selected = (minutes == currentInterval)
+            btn.isEnabled = enabled
+            btn.alphaValue = enabled ? 1.0 : 0.4
+            let selected = enabled && minutes == currentInterval
             btn.layer?.backgroundColor = selected
                 ? NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor
                 : NSColor(white: 0, alpha: 0.04).cgColor
@@ -1536,6 +1573,10 @@ return row
             field.stringValue = WeatherReminderService.shared.city
             FileLogger.log("[WeatherReminder] 城市设置为：\(field.stringValue.isEmpty ? "按定位" : field.stringValue)")
             return
+        }
+
+        if field === customIntervalField {
+            saveCustomInterval(showValidationFeedback: false)
         }
     }
 

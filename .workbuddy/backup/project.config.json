@@ -1,0 +1,28 @@
+{
+  "description": "衣橱地图 - 同城穿搭推荐小程序（前端）",
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "DesktopPetElectron" },
+      { "type": "folder", "value": "DesktopPetForMacApp" },
+      { "type": "folder", "value": "PetServer" },
+      { "type": "folder", "value": "SharedAssets" },
+      { "type": "folder", "value": "skills" },
+      { "type": "folder", "value": ".git" },
+      { "type": "folder", "value": ".idea" },
+      { "type": "folder", "value": ".workbuddy" },
+      { "type": "folder", "value": ".local-test" }
+    ],
+    "include": []
+  },
+  "setting": {
+    "bundle": false,
+    "es6": true,
+    "minified": true,
+    "postcss": true,
+    "urlCheck": true
+  },
+  "compileType": "miniprogram",
+  "appid": "wx659d6643b1a06738",
+  "projectname": "menswear-recommend-miniprogram",
+  "miniprogramRoot": "./wx_clothes/"
+}

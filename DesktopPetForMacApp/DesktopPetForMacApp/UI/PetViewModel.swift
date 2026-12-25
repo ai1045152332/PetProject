@@ -31,6 +31,17 @@ enum CatFacing: String {
     case right = "right"
 }
 
+enum DrinkWaterReminderConfiguration {
+    static let intervalRange = 1...120
+
+    static func parseInterval(_ text: String) -> Int? {
+        let halfWidth = text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text
+        let normalized = halfWidth.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(normalized), intervalRange.contains(value) else { return nil }
+        return value
+    }
+}
+
 @MainActor
 final class PetViewModel: ObservableObject {
     // MARK: - Published State
@@ -90,7 +101,6 @@ final class PetViewModel: ObservableObject {
         static let behavior = "behavior"
         static let oneShot = "oneShot"
         static let idleSleep = "idleSleep"
-        static let waterFirst = "waterFirst"
         static let waterRepeat = "waterRepeat"
         static let chatFirst = "chatFirst"
         static let chatRepeat = "chatRepeat"
@@ -122,6 +132,19 @@ final class PetViewModel: ObservableObject {
 
     static let reminderIntervalKey = "settings.drinkWaterInterval"
     static let defaultReminderInterval: Int = 30
+    static let waterReminderEnabledKey = "settings.drinkWaterEnabled"
+
+    var waterReminderEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: Self.waterReminderEnabledKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: Self.waterReminderEnabledKey)
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.waterReminderEnabledKey)
+            FileLogger.log("[DesktopPet] 喝水提醒开关：\(newValue ? "开启" : "关闭")")
+            startDrinkWaterReminder()
+        }
+    }
 
     /// 喝水提醒间隔（分钟），持久化到 UserDefaults
     var reminderInterval: Int {
@@ -130,7 +153,10 @@ final class PetViewModel: ObservableObject {
             return v > 0 ? v : Self.defaultReminderInterval
         }
         set {
-            let clamped = max(1, min(newValue, 120))
+            let clamped = max(
+                DrinkWaterReminderConfiguration.intervalRange.lowerBound,
+                min(newValue, DrinkWaterReminderConfiguration.intervalRange.upperBound)
+            )
             UserDefaults.standard.set(clamped, forKey: Self.reminderIntervalKey)
         }
     }
@@ -559,36 +585,13 @@ final class PetViewModel: ObservableObject {
 
     /// 启动喝水提醒（间隔由 reminderInterval 配置，默认 30 分钟）
     func startDrinkWaterReminder() {
-        // 取消所有已存在的喝水定时器，避免重复触发
-        timers.cancel(TimerName.waterFirst)
         timers.cancel(TimerName.waterRepeat)
+        guard waterReminderEnabled else { return }
 
         let intervalMinutes = reminderInterval
         let intervalSeconds = TimeInterval(intervalMinutes * 60)
-        let now = Date()
-        let calendar = Calendar.current
-        let currentMinute = calendar.component(.minute, from: now)
-
-        // 计算到下一个触发点的延迟（对齐到整除间隔的分钟数）
-        let remainder = currentMinute % intervalMinutes
-        let nextTriggerMinute: Int
-        if remainder == 0 && calendar.component(.second, from: now) == 0 {
-            nextTriggerMinute = currentMinute + intervalMinutes
-        } else if remainder == 0 {
-            nextTriggerMinute = currentMinute
-        } else {
-            nextTriggerMinute = currentMinute + (intervalMinutes - remainder)
-        }
-        let delay = TimeInterval((nextTriggerMinute - currentMinute) * 60 - calendar.component(.second, from: now))
-        let effectiveDelay = delay > 0 ? delay : intervalSeconds
-
-        // 首次等到下一个触发点，之后按配置间隔重复
-        timers.schedule(name: TimerName.waterFirst, interval: effectiveDelay, repeats: false) { [weak self] in
-            guard let self else { return }
-            self.triggerDrinkWaterReminder()
-            self.timers.schedule(name: TimerName.waterRepeat, interval: intervalSeconds, repeats: true) { [weak self] in
-                self?.triggerDrinkWaterReminder()
-            }
+        timers.schedule(name: TimerName.waterRepeat, interval: intervalSeconds, repeats: true) { [weak self] in
+            self?.triggerDrinkWaterReminder()
         }
     }
 
@@ -600,6 +603,7 @@ final class PetViewModel: ObservableObject {
     
     /// 触发喝水提醒
     func triggerDrinkWaterReminder() {
+        guard waterReminderEnabled else { return }
         lastWaterReminderTime = Date()
         FileLogger.log("[DesktopPet] 喝水提醒触发（间隔 \(reminderInterval)min，上张卡片\(isWaterAlertShowing ? "仍未关闭，重新置顶" : "待新建")）")
         // 躲藏中只弹提醒窗，不把半截身子的宠物切回完整专注动画

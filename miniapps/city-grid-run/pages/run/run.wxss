@@ -217,30 +217,7 @@
   font-size: 24rpx;
   margin-bottom: 18rpx;
 }
-.feature {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  padding: 22rpx 24rpx;
-  border-radius: 28rpx;
-  background: #fff;
-  margin-bottom: 18rpx;
-}
-.badge {
-  width: 62rpx;
-  height: 62rpx;
-  border-radius: 50%;
-  background: var(--ui-surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 62rpx;
-}
-.map-swatch-dot { width: 30rpx; height: 30rpx; border-radius: 50%; }
 .inline-swatch { display: inline-block; width: 14rpx; height: 14rpx; margin-right: 8rpx; border-radius: 50%; }
-.feature-text { min-width: 0; }
-.feature-title { font-size: 28rpx; font-weight: 600; color: var(--ui-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.feature-sub { font-size: 24rpx; color: var(--ui-text); margin-top: 4rpx; }
 .details-group { background: #fff; border-radius: 28rpx; padding: 0 24rpx; }
 .claim-progress {
   margin-top: 16rpx;

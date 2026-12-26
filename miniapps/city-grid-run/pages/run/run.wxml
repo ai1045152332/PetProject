@@ -77,14 +77,6 @@
               <button wx:if="{{testMode}}" class="btn btn-soft" bindtap="rivalGrab">模拟对手</button>
             </view>
             <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
-            <view class="feature" bindtap="openAuthSheet">
-              <image wx:if="{{avatarUrl}}" class="badge player-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
-              <view wx:else class="badge map-swatch"><view class="map-swatch-dot" style="background:{{myColor}}"></view></view>
-              <view class="feature-text">
-                <view class="feature-title">{{!testMode && nickname ? nickname : '地图标记'}}</view>
-              <view class="feature-sub"><text wx:if="{{avatarUrl}}" class="inline-swatch" style="background:{{myColor}}"></text>地盘颜色 {{myColorName}}</view>
-              </view>
-            </view>
             <view class="details-group">
               <view class="kv"><text>当前状态</text><text class="kv-val">{{statusText}}</text></view>
               <view class="kv"><text>周边 1km 占领率</text><text class="kv-val">{{nearbyRate === null ? '—' : nearbyRate + '%'}}</text></view>

@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"math"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"petserver/internal/model"
 	"petserver/internal/storage"
@@ -87,5 +89,143 @@ func TestCityGridInviteAddsFriendToLeaderboard(t *testing.T) {
 	}
 	if _, err := svc.AcceptInvite(ctx, inviterID, invite.Token); !errors.Is(err, ErrCityGridInvalid) {
 		t.Fatalf("self invite error = %v", err)
+	}
+}
+
+func TestCityGridPeriodicReportsDoNotRepeatClaims(t *testing.T) {
+	store, err := storage.NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Now()
+	createPlayer := func(name string) int64 {
+		hash := sha256.Sum256([]byte(name))
+		playerID, err := store.CreateSession(ctx, name, hash[:], now.UnixMilli(), now.Add(time.Hour).UnixMilli())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return playerID
+	}
+	playerID := createPlayer("walking-player")
+	rivalID := createPlayer("rival-player")
+	latStep := 100 / cityGridMetersDeg
+	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
+	accurate := 8.0
+	point := func(row, col int, timestamp int64) model.CityGridPoint {
+		return model.CityGridPoint{
+			Latitude:    cityGridOriginLat - (float64(row)+0.5)*latStep,
+			Longitude:   cityGridOriginLng + (float64(col)+0.5)*lngStep,
+			TimestampMS: timestamp,
+			Accuracy:    &accurate,
+		}
+	}
+	firstAt := now.Add(-2 * time.Minute).UnixMilli()
+	run := model.CityGridRun{
+		RunID: "periodic-run-1",
+		City:  model.CityGridBeijing,
+		Points: []model.CityGridPoint{
+			point(0, 0, firstAt),
+			point(0, 0, firstAt+10000),
+			point(0, 0, firstAt+20000),
+			point(0, 1, firstAt+40000),
+			point(0, 1, firstAt+50000),
+			point(0, 1, firstAt+60000),
+		},
+	}
+	svc := NewCityGridService(store, "app", "secret")
+	report := model.CityGridCellReport{
+		RunID: run.RunID,
+		City:  run.City,
+		Cells: []model.CityGridCoordinate{{Row: 0, Col: 0}},
+	}
+	reported, err := svc.ReportCells(ctx, playerID, report)
+	if err != nil || reported.NewCells != 1 || reported.TotalCells != 1 {
+		t.Fatalf("first report = %+v, %v", reported, err)
+	}
+	reported, err = svc.ReportCells(ctx, playerID, report)
+	if err != nil || reported.NewCells != 0 || reported.TotalCells != 1 {
+		t.Fatalf("duplicate report = %+v, %v", reported, err)
+	}
+	if _, err := svc.ReportCells(ctx, rivalID, model.CityGridCellReport{
+		RunID: "rival-run-1",
+		City:  model.CityGridBeijing,
+		Cells: []model.CityGridCoordinate{{Row: 0, Col: 0}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	summary, err := svc.SettleRun(ctx, playerID, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.NewCells != 2 || summary.TotalCells != 1 {
+		t.Fatalf("settled summary = %+v", summary)
+	}
+	again, err := svc.SettleRun(ctx, playerID, run)
+	if err != nil || again != summary {
+		t.Fatalf("duplicate settle = %+v, %v", again, err)
+	}
+	lateReport, err := svc.ReportCells(ctx, playerID, report)
+	if err != nil || lateReport.NewCells != 0 {
+		t.Fatalf("report after settle = %+v, %v", lateReport, err)
+	}
+}
+
+func TestCityGridPaceUsesMovingDuration(t *testing.T) {
+	store, err := storage.NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Now()
+	hash := sha256.Sum256([]byte("pace-player"))
+	playerID, err := store.CreateSession(ctx, "pace-player", hash[:], now.UnixMilli(), now.Add(time.Hour).UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	latStep := 100 / cityGridMetersDeg
+	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
+	accuracy := 5.0
+	point := func(row, col int, timestamp int64) model.CityGridPoint {
+		return model.CityGridPoint{
+			Latitude:    cityGridOriginLat - (float64(row)+0.5)*latStep,
+			Longitude:   cityGridOriginLng + (float64(col)+0.5)*lngStep,
+			TimestampMS: timestamp,
+			Accuracy:    &accuracy,
+		}
+	}
+	base := point(0, 0, 0)
+	firstAt := now.Add(-3 * time.Minute).UnixMilli()
+	east := func(meters float64, offset int64) model.CityGridPoint {
+		return model.CityGridPoint{
+			Latitude:    base.Latitude,
+			Longitude:   base.Longitude + meters/(cityGridMetersDeg*math.Cos(cityGridOriginLat*math.Pi/180)),
+			TimestampMS: firstAt + offset,
+			Accuracy:    &accuracy,
+		}
+	}
+	summary, err := NewCityGridService(store, "app", "secret").SettleRun(ctx, playerID, model.CityGridRun{
+		RunID: "pace-run-1",
+		City:  model.CityGridBeijing,
+		Points: []model.CityGridPoint{
+			east(0, 0),
+			east(0, 8000),
+			east(0, 16000),
+			east(0, 24000),
+			east(20, 32000),
+			east(40, 40000),
+			east(60, 48000),
+			east(80, 56000),
+			east(100, 64000),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Distance != 100 || summary.DurationMS != 64000 || summary.MovingDurationMS != 40000 {
+		t.Fatalf("pace summary = %+v", summary)
 	}
 }

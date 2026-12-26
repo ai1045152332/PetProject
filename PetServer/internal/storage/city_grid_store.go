@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/url"
 	"path/filepath"
+	"time"
 
 	"petserver/internal/model"
 )
@@ -74,6 +75,16 @@ CREATE TABLE IF NOT EXISTS cgr_runs (
     request_hash BLOB NOT NULL,
     summary TEXT NOT NULL,
     PRIMARY KEY (player_id, run_id)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS cgr_run_cells (
+    player_id INTEGER NOT NULL REFERENCES cgr_players(id),
+    run_id TEXT NOT NULL,
+    city TEXT NOT NULL,
+    row INTEGER NOT NULL,
+    col INTEGER NOT NULL,
+    claimed INTEGER NOT NULL DEFAULT 0,
+    reported_ms INTEGER NOT NULL,
+    PRIMARY KEY (player_id, run_id, row, col)
 ) WITHOUT ROWID;
 `
 
@@ -148,35 +159,27 @@ func (s *CityGridStore) SettleRun(ctx context.Context, playerID int64, requestHa
 	if !errors.Is(err, sql.ErrNoRows) {
 		return model.CityGridSummary{}, err
 	}
-	claim, err := tx.PrepareContext(ctx, `INSERT INTO cgr_cells(city, row, col, player_id) VALUES (?, ?, ?, ?)
-		ON CONFLICT(city, row, col) DO UPDATE SET player_id = excluded.player_id WHERE cgr_cells.player_id <> excluded.player_id`)
-	if err != nil {
-		return model.CityGridSummary{}, err
-	}
-	defer claim.Close()
 	for _, cell := range cells {
-		result, err := claim.ExecContext(ctx, summary.City, cell.Row, cell.Col, playerID)
-		if err != nil {
+		if _, err := recordRunCell(ctx, tx, playerID, summary.RunID, summary.City, cell, summary.SettledAtMS); err != nil {
 			return model.CityGridSummary{}, err
 		}
-		changed, err := result.RowsAffected()
-		if err != nil {
-			return model.CityGridSummary{}, err
-		}
-		summary.NewCells += int(changed)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(claimed), 0) FROM cgr_run_cells
+		WHERE player_id = ? AND run_id = ?`, playerID, summary.RunID).Scan(&summary.NewCells); err != nil {
+		return model.CityGridSummary{}, err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?`, summary.City, playerID).Scan(&summary.TotalCells); err != nil {
 		return model.CityGridSummary{}, err
 	}
-	const nearbyRadius = 5
+	const nearbyRadius = 10
 	var nearby int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?
-		AND row BETWEEN ? AND ? AND col BETWEEN ? AND ?`, summary.City, playerID,
-		center.Row-nearbyRadius, center.Row+nearbyRadius, center.Col-nearbyRadius, center.Col+nearbyRadius).Scan(&nearby); err != nil {
+		AND (row - ?) * (row - ?) + (col - ?) * (col - ?) <= ?`, summary.City, playerID,
+		center.Row, center.Row, center.Col, center.Col, nearbyRadius*nearbyRadius).Scan(&nearby); err != nil {
 		return model.CityGridSummary{}, err
 	}
 	summary.Area = summary.TotalCells * model.CityGridCellArea
-	summary.NearbyRate = math.Round(float64(nearby)*1000/121) / 10
+	summary.NearbyRate = math.Round(float64(nearby)*1000/float64(cityGridCircleCellCount(nearbyRadius))) / 10
 	encoded, err := json.Marshal(summary)
 	if err != nil {
 		return model.CityGridSummary{}, err
@@ -184,7 +187,82 @@ func (s *CityGridStore) SettleRun(ctx context.Context, playerID int64, requestHa
 	if _, err := tx.ExecContext(ctx, `INSERT INTO cgr_runs(player_id, run_id, request_hash, summary) VALUES (?, ?, ?, ?)`, playerID, summary.RunID, requestHash, string(encoded)); err != nil {
 		return model.CityGridSummary{}, err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cgr_run_cells WHERE player_id = ? AND run_id = ?`, playerID, summary.RunID); err != nil {
+		return model.CityGridSummary{}, err
+	}
 	return summary, tx.Commit()
+}
+
+func cityGridCircleCellCount(radius int) int {
+	total := 0
+	for row := -radius; row <= radius; row++ {
+		for col := -radius; col <= radius; col++ {
+			if row*row+col*col <= radius*radius {
+				total++
+			}
+		}
+	}
+	return total
+}
+
+func recordRunCell(ctx context.Context, tx *sql.Tx, playerID int64, runID, city string, cell model.CityGridCoordinate, nowMS int64) (bool, error) {
+	result, err := tx.ExecContext(ctx, `INSERT INTO cgr_run_cells(player_id, run_id, city, row, col, claimed, reported_ms)
+		VALUES (?, ?, ?, ?, ?, 0, ?) ON CONFLICT(player_id, run_id, row, col) DO NOTHING`,
+		playerID, runID, city, cell.Row, cell.Col, nowMS)
+	if err != nil {
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil || inserted == 0 {
+		return false, err
+	}
+	result, err = tx.ExecContext(ctx, `INSERT INTO cgr_cells(city, row, col, player_id) VALUES (?, ?, ?, ?)
+		ON CONFLICT(city, row, col) DO UPDATE SET player_id = excluded.player_id WHERE cgr_cells.player_id <> excluded.player_id`,
+		city, cell.Row, cell.Col, playerID)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil || changed == 0 {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE cgr_run_cells SET claimed = 1
+		WHERE player_id = ? AND run_id = ? AND row = ? AND col = ?`, playerID, runID, cell.Row, cell.Col)
+	return err == nil, err
+}
+
+func (s *CityGridStore) ReportCells(ctx context.Context, playerID int64, report model.CityGridCellReport, nowMS int64) (model.CityGridCellReportResult, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return model.CityGridCellReportResult{}, err
+	}
+	defer tx.Rollback()
+	result := model.CityGridCellReportResult{RunID: report.RunID}
+	var settled int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM cgr_runs WHERE player_id = ? AND run_id = ?`, playerID, report.RunID).Scan(&settled)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return model.CityGridCellReportResult{}, err
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cgr_run_cells WHERE reported_ms < ?`, nowMS-(24*time.Hour).Milliseconds()); err != nil {
+			return model.CityGridCellReportResult{}, err
+		}
+		for _, cell := range report.Cells {
+			changed, err := recordRunCell(ctx, tx, playerID, report.RunID, report.City, cell, nowMS)
+			if err != nil {
+				return model.CityGridCellReportResult{}, err
+			}
+			if changed {
+				result.NewCells++
+			}
+		}
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?`,
+		report.City, playerID).Scan(&result.TotalCells); err != nil {
+		return model.CityGridCellReportResult{}, err
+	}
+	result.Area = result.TotalCells * model.CityGridCellArea
+	return result, tx.Commit()
 }
 
 func (s *CityGridStore) NearbyCells(ctx context.Context, city string, center model.CityGridCoordinate, radius int) ([]model.CityGridCell, error) {

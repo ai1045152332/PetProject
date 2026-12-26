@@ -23,6 +23,19 @@ type CityGridCoordinate struct {
 	Col int `json:"col"`
 }
 
+type CityGridCellReport struct {
+	RunID string               `json:"runId"`
+	City  string               `json:"city"`
+	Cells []CityGridCoordinate `json:"cells"`
+}
+
+type CityGridCellReportResult struct {
+	RunID      string `json:"runId"`
+	NewCells   int    `json:"newCells"`
+	TotalCells int    `json:"totalCells"`
+	Area       int    `json:"area"`
+}
+
 type CityGridCell struct {
 	CityGridCoordinate
 	PlayerID         int64  `json:"playerId"`
@@ -43,15 +56,16 @@ type CityGridInvite struct {
 }
 
 type CityGridSummary struct {
-	RunID       string  `json:"runId"`
-	City        string  `json:"city"`
-	Distance    int     `json:"distance"` // 米
-	DurationMS  int64   `json:"durationMs"`
-	NewCells    int     `json:"newCells"`
-	TotalCells  int     `json:"totalCells"`
-	Area        int     `json:"area"`
-	NearbyRate  float64 `json:"nearbyRate"`
-	SettledAtMS int64   `json:"settledAtMs"`
+	RunID            string  `json:"runId"`
+	City             string  `json:"city"`
+	Distance         int     `json:"distance"` // 米
+	DurationMS       int64   `json:"durationMs"`
+	MovingDurationMS int64   `json:"movingDurationMs,omitempty"`
+	NewCells         int     `json:"newCells"`
+	TotalCells       int     `json:"totalCells"`
+	Area             int     `json:"area"`
+	NearbyRate       float64 `json:"nearbyRate"`
+	SettledAtMS      int64   `json:"settledAtMs"`
 }
 
 type CityGridRank struct {

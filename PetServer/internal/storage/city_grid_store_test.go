@@ -62,6 +62,30 @@ func TestCityGridPreferencesVisibleToOtherPlayers(t *testing.T) {
 	}
 }
 
+func TestCityGridNearbyRateUsesOneKilometreCircle(t *testing.T) {
+	store, err := NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	hash := sha256.Sum256([]byte("nearby-player"))
+	playerID, err := store.CreateSession(ctx, "nearby-player", hash[:], 1, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := store.SettleRun(ctx, playerID, []byte("nearby-request"),
+		[]model.CityGridCoordinate{{Row: 0, Col: 0}, {Row: 10, Col: 0}, {Row: 10, Col: 1}},
+		model.CityGridCoordinate{Row: 0, Col: 0},
+		model.CityGridSummary{RunID: "nearby-run-1", City: model.CityGridBeijing, SettledAtMS: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.NearbyRate != 0.6 {
+		t.Fatalf("nearby rate = %v, want 0.6", summary.NearbyRate)
+	}
+}
+
 func (s *CityGridStore) findCell(ctx context.Context, row, col int) (model.CityGridCell, error) {
 	cells, err := s.NearbyCells(ctx, model.CityGridBeijing, model.CityGridCoordinate{Row: 0, Col: 0}, 10)
 	if err != nil {

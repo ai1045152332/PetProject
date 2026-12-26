@@ -38,9 +38,11 @@ class RunTracking {
       this.distanceAnchor = point;
       this.cell = cell;
       this.cellSince = point.timestampMs;
-      return { remainingMs: DWELL_MS };
+      return { movingMs: 0, remainingMs: DWELL_MS };
     }
 
+    const stepDistance = grid.distanceMeters(previous, point);
+    const movingMs = stepDistance >= 0.5 ? gap : 0;
     const windowStart = point.timestampMs - SPEED_WINDOW_MS;
     while (this.speedSamples.length > 1 && this.speedSamples[1].timestampMs <= windowStart) {
       this.speedSamples.shift();
@@ -48,12 +50,12 @@ class RunTracking {
     const anchor = this.speedSamples[0];
     const windowMs = point.timestampMs - anchor.timestampMs;
     this.speedSamples.push(point);
-    if (grid.distanceMeters(previous, point) * 1000 > MAX_STEP_SPEED_MPS * gap ||
+    if (stepDistance * 1000 > MAX_STEP_SPEED_MPS * gap ||
         (windowMs >= MIN_SPEED_WINDOW_MS &&
          grid.distanceMeters(anchor, point) * 1000 > MAX_SPEED_MPS * windowMs)) {
       this.cell = null;
       this.distanceAnchor = point;
-      return { blocked: '移动过快，当前格子计时已重置' };
+      return { movingMs: 0, blocked: '移动过快，当前格子计时已重置' };
     }
 
     if (this.cell !== cell) {
@@ -66,6 +68,7 @@ class RunTracking {
     return {
       durationMs: gap,
       distance,
+      movingMs,
       remainingMs: Math.max(0, DWELL_MS - (point.timestampMs - this.cellSince))
     };
   }

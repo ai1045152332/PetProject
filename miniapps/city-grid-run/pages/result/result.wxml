@@ -35,7 +35,6 @@
     <view class="result-territory">
       <view class="territory-row"><text>累计占领</text><text class="territory-value">{{summary.areaDisplay.text}}</text></view>
       <view class="territory-row"><text>周边占领率</text><text class="territory-value">{{summary.nearbyRate}}%</text></view>
-      <button class="territory-row result-rank" bindtap="goRank"><text>查看城市榜</text><text aria-hidden="true">›</text></button>
     </view>
   </view>
   <view wx:else class="result-empty">暂无占地记录</view>

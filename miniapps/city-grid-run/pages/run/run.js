@@ -10,6 +10,8 @@ const { RunTracking, MAX_GAP_MS } = require('../../utils/run-tracking.js');
 
 const MAX_RUN_POINTS = 5000;
 const MAX_RUN_SECONDS = 4 * 60 * 60;
+const CELL_REPORT_INTERVAL_MS = 15000;
+const MAX_REPORT_CELLS = 512;
 
 Page({
   data: {
@@ -25,7 +27,6 @@ Page({
     nearbyRate: 0,
     testMode: false,
     positionKnown: false,
-    mapMoved: false,
     canFinish: false,
     tracking: false,
     runBtnText: '开始占地',
@@ -99,23 +100,29 @@ Page({
     this.pendingRun = testMode ? null : store.getPendingRun();
     this.running = false;
     this.wasRunning = false;
+    this.stopCellReportTimer();
+    this.activeRunId = null;
+    this.reportedCellKeys = {};
+    this.unreportedCells = {};
+    this.cellReportInFlight = null;
     this.distance = 0;
     this.newCells = 0;
     this.elapsed = 0;
+    this.movingElapsed = 0;
     this.runTracking = new RunTracking();
     this.completedDwell = false;
     this.lastPoint = null;
-    this.runPosition = null;
+    this.runPosition = testMode ? null : (this.lastRealPosition || null);
     this.stopTracking = null;
     this.summary = null;
     this.mockRoute = testMode ? loc.createMockRoute(loc.MOCK_START) : null;
-    this.center = testMode ? loc.MOCK_START : { latitude: grid.ORIGIN.lat, longitude: grid.ORIGIN.lng };
+    this.center = testMode ? loc.MOCK_START : (this.runPosition || { latitude: grid.ORIGIN.lat, longitude: grid.ORIGIN.lng });
     this.scale = 16;
     const account = store.getProfile(false);
     const profile = store.getProfile(testMode);
     const needLogin = !testMode && !api.hasAuth();
     this.setData({
-      testMode, positionKnown: false, mapMoved: false, canFinish: false, tracking: false,
+      testMode, positionKnown: !testMode && !!this.runPosition, canFinish: false, tracking: false,
       showNativeMap: supportsNativeMap(),
       rankStatus: '', friendRankStatus: '', friendNotice: '',
       mapStatus: '', canDiscardRun: false,
@@ -172,8 +179,9 @@ Page({
   applyTestOrigin(origin, shouldStart) {
     this.mockRoute = loc.createMockRoute(origin);
     this.center = { latitude: origin.latitude, longitude: origin.longitude };
+    if (!this.runPosition) this.runPosition = { latitude: origin.latitude, longitude: origin.longitude };
     if (Object.keys(this.cells).length === 0) mock.seedNearby(this.cells, origin);
-    this.setData({ positionKnown: true, mapMoved: false });
+    this.setData({ positionKnown: true });
     this.buildRender();
     if (shouldStart) this.startRun();
   },
@@ -193,8 +201,11 @@ Page({
     const finish = (pos, fromGps) => {
       if (this.modeVersion !== version) return;
       this.center = pos;
-      if (fromGps && !this.runPoints.length) this.runPosition = pos;
-      this.setData({ positionKnown: true, mapMoved: false });
+      if (fromGps && !testMode) {
+        this.lastRealPosition = pos;
+        if (!this.runPoints.length) this.runPosition = pos;
+      }
+      this.setData({ positionKnown: true });
       this.buildRender();
       if (!testMode) this.loadNearbyCells(notify);
       if (notify) toast(fromGps ? '已定位到当前位置' : '已回到当前位置');
@@ -225,6 +236,7 @@ Page({
   onHide() {
     if (this.running) {
       this.wasRunning = true;
+      this.reportClaimedCells();
       this.stopRun();
       this.setData({ tracking: false, statusText: '已暂停' });
     }
@@ -302,6 +314,7 @@ Page({
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
     this.setData({ tab });
+    this.buildRender();
     if (this.data.tab === 'card') {
       this.refreshLatestResult();
       this.loadTerritory();
@@ -442,7 +455,7 @@ Page({
     if (this.data.testMode || this.data.needLogin || !grid.inCity(this.center)) return;
     const position = this.center;
     const range = grid.visibleRange(position, this.scale);
-    const radius = Math.min(24, range.radius + 2);
+    const radius = Math.max(10, Math.min(24, range.radius + 2));
     const previous = this.lastCellsRequest;
     if (!force && previous && previous.radius === radius && (
       (Math.abs(previous.row - range.centerRow) <= 2 && Math.abs(previous.col - range.centerCol) <= 2 &&
@@ -520,6 +533,18 @@ Page({
       anchor: { x: 0.5, y: 0.5 },
       zIndex: 8
     }));
+    if (this.data.showNativeMap && this.data.positionKnown && this.data.tab === 'run' && position) {
+      mapMarkers.unshift({
+        id: 0,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        iconPath: '/assets/location/location-' + this.data.colorIndex + '.png',
+        width: 30,
+        height: 30,
+        anchor: { x: 0.5, y: 0.5 },
+        zIndex: 20
+      });
+    }
     this.setData({
       latitude: this.center.latitude,
       longitude: this.center.longitude,
@@ -733,6 +758,7 @@ Page({
   },
   stopRun() {
     this.running = false;
+    this.stopCellReportTimer();
     if (this.stopTracking) this.stopTracking();
     this.stopTracking = null;
     clearTimeout(this.locationGapTimer);
@@ -744,6 +770,7 @@ Page({
     if (this.running || this.summary || this.pendingRun) return;
     this.running = true;
     this.wasRunning = true;
+    if (!this.data.testMode) this.startCellReporter();
     this.setData({
       tracking: true,
       runBtnText: '结算',
@@ -764,9 +791,11 @@ Page({
     if (this.running) this.stopTracking = stopTracking;
   },
   claimHere(pt) {
-    const rc = grid.cellOf(pt.latitude, pt.longitude);
-    if (!this.data.testMode && this.serverCells[grid.cellKey(rc.row, rc.col)] === 'me') return false;
-    return store.claimCell(this.cells, rc.row, rc.col, 'me');
+    const cell = grid.cellOf(pt.latitude, pt.longitude);
+    if (!this.data.testMode && this.serverCells[grid.cellKey(cell.row, cell.col)] === 'me') return false;
+    if (!store.claimCell(this.cells, cell.row, cell.col, 'me')) return false;
+    if (!this.data.testMode) this.queueCellReport(cell);
+    return true;
   },
   onPoint(pt, simulatedSeconds) {
     if (!this.running) return;
@@ -777,6 +806,7 @@ Page({
       if (this.claimHere(pt)) this.newCells++;
       if (this.lastPoint) {
         this.elapsed += simulatedSeconds;
+        this.movingElapsed += simulatedSeconds;
         this.distance += grid.distanceMeters(this.lastPoint, pt);
       }
     } else {
@@ -805,6 +835,7 @@ Page({
       this.runPoints.push(point);
       this.elapsed += seconds;
       this.distance += sample.distance || 0;
+      this.movingElapsed += (sample.movingMs || 0) / 1000;
       if (sample.blocked) {
         statusText = sample.blocked;
       } else {
@@ -824,14 +855,14 @@ Page({
     }
     this.lastPoint = pt;
     this.runPosition = { latitude: pt.latitude, longitude: pt.longitude };
+    if (!testMode) this.lastRealPosition = this.runPosition;
     this.center = this.runPosition;
     this.setData({
       positionKnown: true,
-      mapMoved: false,
       canFinish: this.distance >= 1 || this.completedDwell,
       statusText,
       distance: Math.round(this.distance),
-      pace: this.distance > 5 ? formatPace(this.elapsed / (this.distance / 1000)) : '--'
+      pace: this.distance > 5 && this.movingElapsed > 0 ? formatPace(this.movingElapsed / (this.distance / 1000)) : '--'
     });
     this.buildRender();
     if (!testMode) {
@@ -839,11 +870,66 @@ Page({
       if (this.runPoints.length >= MAX_RUN_POINTS || this.elapsed >= MAX_RUN_SECONDS) this.endRun();
     }
   },
+  startCellReporter() {
+    if (this.data.testMode) return;
+    if (!this.activeRunId) {
+      this.activeRunId = newRunId();
+      this.reportedCellKeys = {};
+      this.unreportedCells = {};
+    }
+    this.stopCellReportTimer();
+    this.cellReportTimer = setInterval(() => this.reportClaimedCells(), CELL_REPORT_INTERVAL_MS);
+  },
+  stopCellReportTimer() {
+    if (!this.cellReportTimer) return;
+    clearInterval(this.cellReportTimer);
+    this.cellReportTimer = null;
+  },
+  queueCellReport(cell) {
+    if (this.data.testMode || !this.activeRunId) return;
+    const key = grid.cellKey(cell.row, cell.col);
+    if (this.reportedCellKeys[key] || this.unreportedCells[key]) return;
+    this.unreportedCells[key] = { row: cell.row, col: cell.col };
+  },
+  reportClaimedCells() {
+    if (this.data.testMode || this.data.needLogin || !this.activeRunId) return Promise.resolve(true);
+    if (this.cellReportInFlight) return this.cellReportInFlight;
+    const keys = Object.keys(this.unreportedCells || {}).slice(0, MAX_REPORT_CELLS);
+    if (!keys.length) return Promise.resolve(true);
+    const runId = this.activeRunId;
+    const cells = keys.map(key => this.unreportedCells[key]);
+    const request = api.reportCells({ runId, city: grid.CITY, cells }).then(() => {
+      if (this.activeRunId !== runId) return true;
+      keys.forEach(key => {
+        delete this.unreportedCells[key];
+        this.reportedCellKeys[key] = true;
+      });
+      return true;
+    }).catch(() => false);
+    this.cellReportInFlight = request.finally(() => {
+      if (this.activeRunId === runId) this.cellReportInFlight = null;
+    });
+    return this.cellReportInFlight;
+  },
+  async flushClaimedCells() {
+    if (this.cellReportInFlight) await this.cellReportInFlight;
+    while (!this.data.testMode && !this.data.needLogin && this.activeRunId &&
+      Object.keys(this.unreportedCells || {}).length) {
+      const reported = await this.reportClaimedCells();
+      if (!reported) break;
+    }
+  },
+  resetCellReporter() {
+    this.stopCellReportTimer();
+    this.activeRunId = null;
+    this.reportedCellKeys = {};
+    this.unreportedCells = {};
+    this.cellReportInFlight = null;
+  },
   onRegionChange(e) {
     if (e.type === 'end' && e.causedBy !== 'update' && e.detail && e.detail.centerLocation) {
       this.center = e.detail.centerLocation;
       this.scale = e.detail.scale || this.scale;
-      this.setData({ mapMoved: !!this.runPosition && grid.distanceMeters(this.runPosition, this.center) > 5 });
       this.buildRender();
       this.loadNearbyCells();
     }
@@ -851,7 +937,7 @@ Page({
   onMapError() {
     if (!this.data.showNativeMap) return;
     this.center = this.runPosition || this.center;
-    this.setData({ showNativeMap: false, mapMoved: false });
+    this.setData({ showNativeMap: false });
     this.buildRender();
     if (!this.data.testMode) toast('底图加载失败，已切换到网格视图');
   },
@@ -905,6 +991,8 @@ Page({
     if (!this.pendingRun && this.distance < 1 && !this.completedDwell) {
       this.runPoints = [];
       this.elapsed = 0;
+      this.movingElapsed = 0;
+      this.resetCellReporter();
       this.setData({ tracking: false, canFinish: false, runBtnText: '开始占地', statusText: '同一格保持有效定位满 20 秒即可点亮' });
       return;
     }
@@ -914,7 +1002,7 @@ Page({
     if (!this.pendingRun) {
       this.pendingRun = {
         run: {
-          runId: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),
+          runId: this.activeRunId || newRunId(),
           city: grid.CITY,
           points: this.runPoints.slice()
         }
@@ -926,6 +1014,7 @@ Page({
     this.setData({ tracking: false, canFinish: false, runBtnText: '正在上传', statusText: '正在同步占地战绩', canDiscardRun: false });
     try {
       store.savePendingRun(pending);
+      if (this.activeRunId === pending.run.runId) await this.flushClaimedCells();
       const { playerId, result } = await api.submitRun(pending.run, id => {
         if (pending.playerId && pending.playerId !== id) throw new Error('请切回提交该战绩时使用的微信账号');
         if (version !== this.modeVersion) throw new Error('占地页面已关闭');
@@ -940,6 +1029,7 @@ Page({
       });
       store.saveSyncedRun(summary);
       store.clearPendingRun(pending.run.runId);
+      this.resetCellReporter();
       if (version !== this.modeVersion) return;
       this.pendingRun = null;
       this.summary = summary;
@@ -1000,6 +1090,7 @@ Page({
       testMode: true,
       distance: Math.round(this.distance),
       durationMs: Math.round(this.elapsed * 1000),
+      movingDurationMs: Math.round(this.movingElapsed * 1000),
       newCells: this.newCells,
       totalCells,
       area: totalCells * grid.CELL_AREA_M2,
@@ -1042,6 +1133,9 @@ function hexToRgba(hex) {
 function toast(title) {
   if (typeof wx.showToast === 'function') wx.showToast({ title, icon: 'none' });
 }
+function newRunId() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
 function formatPace(secondsPerKm) {
   const totalSeconds = Math.round(secondsPerKm);
   const m = Math.floor(totalSeconds / 60);
@@ -1050,14 +1144,17 @@ function formatPace(secondsPerKm) {
 }
 function calcNearbyRate(cells, center) {
   const c = grid.cellOf(center.latitude, center.longitude);
-  const radius = 5; // 周边约 1km×1km
+  const radius = 10;
   let mine = 0;
+  let total = 0;
   for (let r = c.row - radius; r <= c.row + radius; r++) {
     for (let col = c.col - radius; col <= c.col + radius; col++) {
+      if ((r - c.row) ** 2 + (col - c.col) ** 2 > radius ** 2) continue;
+      total++;
       if (cells[grid.cellKey(r, col)] === 'me') mine++;
     }
   }
-  return Math.round(mine * 1000 / ((radius * 2 + 1) ** 2)) / 10;
+  return Math.round(mine * 1000 / total) / 10;
 }
 function formatTime(d) {
   const p = n => (n < 10 ? '0' : '') + n;

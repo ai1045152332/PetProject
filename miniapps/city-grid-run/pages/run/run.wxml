@@ -16,18 +16,7 @@
           binderror="onMapError"
           enable-zoom="{{true}}"
           enable-scroll="{{true}}"
-        >
-          <cover-view wx:if="{{positionKnown && !mapMoved && tab === 'run'}}" class="runner" style="background:{{myColor}}"></cover-view>
-          <cover-view class="city-pill"><cover-view class="dot"></cover-view><cover-view>北京市</cover-view></cover-view>
-          <cover-view class="mode-pill" bindtap="toggleTestMode"><cover-view class="mode-dot {{testMode ? 'test' : 'real'}}"></cover-view><cover-view>{{testMode ? '测试模式' : '真实模式'}}</cover-view></cover-view>
-          <cover-view class="locate-btn" bindtap="locateMe">
-            <cover-view class="locate-halo">
-              <cover-view class="locate-ring">
-                <cover-view class="locate-dot"></cover-view>
-              </cover-view>
-            </cover-view>
-          </cover-view>
-        </map>
+        ></map>
         <block wx:else>
           <view class="view-map">
             <view wx:for="{{viewCells}}" wx:key="key" class="view-cell" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};height:{{item.height}};background:{{item.bg}}"></view>
@@ -37,16 +26,16 @@
             </view>
           </view>
           <view wx:if="{{positionKnown && tab === 'run'}}" class="runner" style="background:{{myColor}}"></view>
-          <view class="city-pill"><view class="dot"></view><text>北京市</text></view>
-          <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
-          <view class="locate-btn" bindtap="locateMe">
-            <view class="locate-halo">
-              <view class="locate-ring">
-                <view class="locate-dot"></view>
-              </view>
+        </block>
+        <view class="city-pill"><view class="dot"></view><text>北京市</text></view>
+        <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
+        <view class="locate-btn" bindtap="locateMe">
+          <view class="locate-halo">
+            <view class="locate-ring">
+              <view class="locate-dot"></view>
             </view>
           </view>
-        </block>
+        </view>
       </view>
 
       <view class="run-sheet">
@@ -161,12 +150,13 @@
                 <view class="share-stripe" style="background:{{myColor}}"></view>
                 <view class="share-card-header">
                   <view class="share-label">我占领了</view>
-                  <button class="profile-icon-button share-icon-button" open-type="share" disabled="{{!canShareResult}}" catchtap="stopPropagation" aria-label="分享战绩">
+                  <view class="share-card-action {{canShareResult ? '' : 'disabled'}}" catchtap="stopPropagation">
                     <view class="profile-icon-share" aria-hidden="true">
                       <view class="profile-icon-share-tray"></view>
                       <view class="profile-icon-share-arrow"></view>
                     </view>
-                  </button>
+                    <button class="share-hit-button" open-type="share" disabled="{{!canShareResult}}" aria-label="分享战绩"></button>
+                  </view>
                 </view>
                 <view class="share-body">
                   <view class="share-grid" style="color:{{myColor}}">

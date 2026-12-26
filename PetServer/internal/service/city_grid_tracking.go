@@ -21,10 +21,10 @@ type cityGridTracking struct {
 	cellSince      int64
 }
 
-func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, *model.CityGridCoordinate) {
+func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64, *model.CityGridCoordinate) {
 	if point.Accuracy == nil || !(*point.Accuracy > 0 && *point.Accuracy <= cityGridMaxAccuracyMeters) {
 		*t = cityGridTracking{}
-		return 0, 0, nil
+		return 0, 0, 0, nil
 	}
 
 	cell := cityGridCellOf(point.Latitude, point.Longitude)
@@ -36,10 +36,15 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, *mode
 		t.speedSamples = append(t.speedSamples[:0], point)
 		t.distanceAnchor = point
 		t.cell, t.cellSince = cell, point.TimestampMS
-		return 0, 0, nil
+		return 0, 0, 0, nil
 	}
 
 	previous := t.speedSamples[len(t.speedSamples)-1]
+	stepDistance := cityGridDistance(previous, point)
+	movingElapsed := int64(0)
+	if stepDistance >= 0.5 {
+		movingElapsed = gap
+	}
 	windowStart := point.TimestampMS - cityGridSpeedWindowMS
 	for len(t.speedSamples) > 1 && t.speedSamples[1].TimestampMS <= windowStart {
 		t.speedSamples = t.speedSamples[1:]
@@ -47,12 +52,12 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, *mode
 	anchor := t.speedSamples[0]
 	windowMS := point.TimestampMS - anchor.TimestampMS
 	t.speedSamples = append(t.speedSamples, point)
-	if cityGridDistance(previous, point)*1000 > cityGridMaxStepSpeedMPS*float64(gap) ||
+	if stepDistance*1000 > cityGridMaxStepSpeedMPS*float64(gap) ||
 		(windowMS >= cityGridMinSpeedWindowMS &&
 			cityGridDistance(anchor, point)*1000 > cityGridMaxSpeedMPS*float64(windowMS)) {
 		t.cellSince = 0
 		t.distanceAnchor = point
-		return 0, 0, nil
+		return 0, 0, 0, nil
 	}
 
 	if t.cellSince == 0 || t.cell != cell {
@@ -65,7 +70,7 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, *mode
 		distance = 0
 	}
 	if point.TimestampMS-t.cellSince < cityGridDwellMS {
-		return distance, gap, nil
+		return distance, gap, movingElapsed, nil
 	}
-	return distance, gap, &cell
+	return distance, gap, movingElapsed, &cell
 }

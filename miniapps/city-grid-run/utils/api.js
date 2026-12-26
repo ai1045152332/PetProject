@@ -76,6 +76,7 @@ async function authorized(path, method, data, prepare) {
 }
 
 function submitRun(run, prepare) { return authorized('/runs', 'POST', run, prepare); }
+function reportCells(report) { return authorized('/runs/cells', 'POST', report); }
 
 async function nearbyCells(position, radius) {
   const { latitude, longitude } = position;
@@ -146,6 +147,6 @@ async function saveProfile(nickname, avatarPath, playerId) {
 }
 
 module.exports = {
-  hasAuth, login, submitRun, nearbyCells, leaderboard, friendLeaderboard,
+  hasAuth, login, submitRun, reportCells, nearbyCells, leaderboard, friendLeaderboard,
   createInvite, acceptInvite, territory, preferences, savePreferences, saveProfile, avatarURL
 };

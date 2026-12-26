@@ -23,11 +23,12 @@ Page({
     };
     const distance = raw.distance || 0;
     const seconds = raw.durationMs > 0 ? raw.durationMs / 1000 : 0;
+    const movingSeconds = raw.movingDurationMs > 0 ? raw.movingDurationMs / 1000 : seconds;
     const summary = Object.assign({}, raw, {
       distance: distance >= 1000 ? (distance / 1000).toFixed(2) : distance,
       distanceUnit: distance >= 1000 ? 'km' : 'm',
       durationText: seconds ? clockText(seconds, true) : '—',
-      paceText: seconds && distance ? clockText(seconds * 1000 / distance) : '—',
+      paceText: movingSeconds && distance ? clockText(movingSeconds * 1000 / distance) : '—',
       occupiedCells: grid.areaToCells(raw.area),
       areaDisplay: grid.formatArea(raw.area || 0),
       newArea: grid.formatArea((raw.newCells || 0) * grid.CELL_AREA_M2)
@@ -46,7 +47,6 @@ Page({
       wx.hideShareMenu();
     }
   },
-  goRank() { wx.navigateTo({ url: '/pages/rank/rank?tab=city' + (this.data.testMode ? '&mode=test' : '') }); },
   goBack() {
     const goToMap = () => wx.reLaunch({ url: '/pages/run/run' });
     if (typeof wx.navigateBack === 'function') wx.navigateBack({ fail: goToMap });

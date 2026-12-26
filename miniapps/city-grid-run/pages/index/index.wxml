@@ -45,6 +45,6 @@
     <view class="title">关于地盘</view>
     <view class="hint">· 经过的格子会留下你的颜色，也能看到附近其他玩家的地盘。</view>
     <view class="hint">· 榜单按地盘面积排，结算附周边 1km 占领率。</view>
-    <view class="hint">· 结算时上传定位点计算里程与占地，服务端保存结算结果和格子归属。</view>
+    <view class="hint">· 运动时定期上报实际经过的格子，结算时再同步里程和剩余战绩。</view>
   </view>
 </view>

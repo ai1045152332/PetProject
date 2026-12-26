@@ -35,6 +35,7 @@ func NewCityGridController(svc *service.CityGridService) *CityGridController {
 func (c *CityGridController) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/login", c.handle(c.login))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/runs", c.handle(c.runs))
+	mux.HandleFunc("POST "+cityGridAPIPrefix+"/runs/cells", c.handle(c.reportCells))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/cells", c.handle(c.cells))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/leaderboard", c.handle(c.leaderboard))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/territory", c.handle(c.territory))
@@ -86,6 +87,19 @@ func (c *CityGridController) runs(w http.ResponseWriter, r *http.Request) {
 	}
 	summary, err := c.svc.SettleRun(r.Context(), playerID, run)
 	writeCityGridResult(w, summary, err)
+}
+
+func (c *CityGridController) reportCells(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	var report model.CityGridCellReport
+	if !decodeCityGridRequest(w, r, 64<<10, &report) {
+		return
+	}
+	result, err := c.svc.ReportCells(r.Context(), playerID, report)
+	writeCityGridResult(w, result, err)
 }
 
 func (c *CityGridController) cells(w http.ResponseWriter, r *http.Request) {

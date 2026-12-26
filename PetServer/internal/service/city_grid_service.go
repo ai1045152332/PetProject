@@ -23,13 +23,14 @@ import (
 )
 
 const (
-	cityGridLoginURL   = "https://api.weixin.qq.com/sns/jscode2session"
-	cityGridSessionTTL = 7 * 24 * time.Hour
-	cityGridOriginLat  = 39.9042
-	cityGridOriginLng  = 116.4074
-	cityGridMetersDeg  = 111320.0
-	cityGridMaxPoints  = 5000
-	cityGridInviteTTL  = 30 * 24 * time.Hour
+	cityGridLoginURL       = "https://api.weixin.qq.com/sns/jscode2session"
+	cityGridSessionTTL     = 7 * 24 * time.Hour
+	cityGridOriginLat      = 39.9042
+	cityGridOriginLng      = 116.4074
+	cityGridMetersDeg      = 111320.0
+	cityGridMaxPoints      = 5000
+	cityGridReportMaxCells = 512
+	cityGridInviteTTL      = 30 * 24 * time.Hour
 )
 
 var (
@@ -131,6 +132,7 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 	var tracking cityGridTracking
 	var distance float64
 	var duration int64
+	var movingDuration int64
 	for i, point := range run.Points {
 		if !cityGridInBeijing(point.Latitude, point.Longitude) || point.TimestampMS <= 0 {
 			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹点须在北京支持范围内并包含时间戳", ErrCityGridInvalid)
@@ -150,12 +152,14 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 				duration += delta
 				if meters > 0.5 {
 					distance += meters
+					movingDuration += delta
 				}
 			}
 		}
-		meters, elapsed, cell := tracking.add(point)
+		meters, elapsed, movingElapsed, cell := tracking.add(point)
 		distance += meters
 		duration += elapsed
+		movingDuration += movingElapsed
 		if cell != nil && !seen[*cell] {
 			seen[*cell] = true
 			cells = append(cells, *cell)
@@ -175,8 +179,29 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 	}
 	hash := sha256.Sum256(encoded)
 	return s.store.SettleRun(ctx, playerID, hash[:], cells, cityGridCellOf(last.Latitude, last.Longitude), model.CityGridSummary{
-		RunID: run.RunID, City: run.City, Distance: int(math.Round(distance)), DurationMS: duration, SettledAtMS: now.UnixMilli(),
+		RunID: run.RunID, City: run.City, Distance: int(math.Round(distance)), DurationMS: duration,
+		MovingDurationMS: movingDuration, SettledAtMS: now.UnixMilli(),
 	})
+}
+
+func (s *CityGridService) ReportCells(ctx context.Context, playerID int64, report model.CityGridCellReport) (model.CityGridCellReportResult, error) {
+	if report.City != model.CityGridBeijing || !cityGridRunID.MatchString(report.RunID) ||
+		len(report.Cells) == 0 || len(report.Cells) > cityGridReportMaxCells {
+		return model.CityGridCellReportResult{}, ErrCityGridInvalid
+	}
+	cells := make([]model.CityGridCoordinate, 0, len(report.Cells))
+	seen := make(map[model.CityGridCoordinate]bool)
+	for _, cell := range report.Cells {
+		if !cityGridCellSupported(cell) {
+			return model.CityGridCellReportResult{}, fmt.Errorf("%w：格子坐标无效", ErrCityGridInvalid)
+		}
+		if !seen[cell] {
+			seen[cell] = true
+			cells = append(cells, cell)
+		}
+	}
+	report.Cells = cells
+	return s.store.ReportCells(ctx, playerID, report, time.Now().UnixMilli())
 }
 
 func (s *CityGridService) NearbyCells(ctx context.Context, city string, lat, lng float64, radius int) ([]model.CityGridCell, error) {
@@ -279,6 +304,14 @@ func cityGridCellOf(lat, lng float64) model.CityGridCoordinate {
 		Row: int(math.Floor((cityGridOriginLat - lat) / latStep)),
 		Col: int(math.Floor((lng - cityGridOriginLng) / lngStep)),
 	}
+}
+
+func cityGridCellSupported(cell model.CityGridCoordinate) bool {
+	latStep := 100 / cityGridMetersDeg
+	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
+	lat := cityGridOriginLat - (float64(cell.Row)+0.5)*latStep
+	lng := cityGridOriginLng + (float64(cell.Col)+0.5)*lngStep
+	return cityGridInBeijing(lat, lng)
 }
 
 func cityGridDistance(a, b model.CityGridPoint) float64 {

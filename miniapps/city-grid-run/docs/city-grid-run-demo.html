@@ -818,14 +818,16 @@
     document.getElementById('nearbyRate').textContent = nearbyRate() + '%';
   }
   function nearbyRate(){
-    var c = cellOf(center.lat, center.lng), radius = 5, mine = 0;
+    var c = cellOf(center.lat, center.lng), radius = 10, mine = 0, total = 0;
     for (var r = c.row - radius; r <= c.row + radius; r++){
       for (var col = c.col - radius; col <= c.col + radius; col++){
+        if ((r - c.row) * (r - c.row) + (col - c.col) * (col - c.col) > radius * radius) continue;
+        total++;
         var cell = cells[cellKey(r, col)];
         if (cell && cell.owner === 'me') mine++;
       }
     }
-    return Math.round(mine * 100 / ((radius*2+1)*(radius*2+1)) * 10) / 10;
+    return Math.round(mine * 100 / total * 10) / 10;
   }
   function formatPace(secondsPerKm){
     var totalSeconds = Math.round(secondsPerKm);

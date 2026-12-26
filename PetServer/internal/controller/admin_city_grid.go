@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"petserver/internal/service"
 	"petserver/internal/storage"
 )
 
@@ -39,6 +40,13 @@ func (c *AdminController) CityGridPlayers(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, Response{Code: 500, Msg: "读取格子地盘名单失败"})
 		return
+	}
+	for i := range list.Players {
+		player := &list.Players[i]
+		player.AvatarURL = cityGridAvatarURL(player.PlayerID, player.AvatarVersion)
+		for j := range player.Cities {
+			player.Cities[j].Name = service.CityGridCityName(player.Cities[j].City)
+		}
 	}
 	writeJSON(w, http.StatusOK, Response{Code: 0, Msg: "ok", Data: list})
 }

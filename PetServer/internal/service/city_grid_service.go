@@ -60,6 +60,13 @@ func NewCityGridService(store *storage.CityGridStore, appID, appSecret string) *
 
 func (s *CityGridService) Enabled() bool { return s.appID != "" && s.appSecret != "" }
 
+func CityGridCityName(code string) string {
+	if city, ok := cityGridCityCatalog[code]; ok {
+		return city.Name
+	}
+	return code
+}
+
 func (s *CityGridService) Login(ctx context.Context, code string) (model.CityGridSession, error) {
 	if strings.TrimSpace(code) != code || len(code) == 0 || len(code) > 256 {
 		return model.CityGridSession{}, ErrCityGridInvalid

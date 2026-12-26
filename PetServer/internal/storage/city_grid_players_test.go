@@ -50,10 +50,29 @@ func TestCityGridAdminPlayers(t *testing.T) {
 	if _, err := store.CreateSession(ctx, "new-openid", []byte("repeat-session"), 40, 1000); err == nil {
 		t.Fatal("expected a duplicate session hash to fail")
 	}
-	if _, err := store.SaveProfile(ctx, newID, "小明_A", nil); err != nil {
+	avatarVersion, err := store.SaveProfile(ctx, newID, "小明_A", []byte("avatar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	colorIndex := 7
+	showAvatar := true
+	if err := store.SavePreferences(ctx, newID, model.CityGridPreferences{
+		ColorIndex: colorIndex, ShowAvatarOnGrid: showAvatar,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.db.ExecContext(ctx, `INSERT INTO cgr_cells(city, row, col, player_id) VALUES (?, 1, 2, ?), ('other', 1, 2, ?)`, model.CityGridBeijing, newID, newID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `INSERT INTO cgr_friends(player_id, friend_id, created_ms) VALUES (?, ?, 1), (?, ?, 1)`,
+		newID, legacyID, legacyID, newID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SettleRun(ctx, newID, []byte("admin-run-hash"), nil, model.CityGridCoordinate{},
+		model.CityGridSummary{
+			RunID: "admin-run", City: model.CityGridBeijing, Distance: 1234,
+			DurationMS: 90000, MovingDurationMS: 60000, SettledAtMS: 500,
+		}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +81,14 @@ func TestCityGridAdminPlayers(t *testing.T) {
 		t.Fatalf("first page = %+v, err = %v", first, err)
 	}
 	player := first.Players[0]
-	if player.PlayerID != newID || player.Nickname != "小明_A" || player.Cells != 2 ||
+	if player.PlayerID != newID || player.Nickname != "小明_A" || player.AvatarVersion != avatarVersion ||
+		player.Cells != 2 || player.Area != 2*model.CityGridCellArea || player.CityCount != 2 ||
+		len(player.Cities) != 2 || player.Cities[0].City != model.CityGridBeijing || player.Cities[0].Cells != 1 ||
+		player.Cities[1].City != "other" || player.Cities[1].Cells != 1 ||
+		player.ColorIndex == nil || *player.ColorIndex != colorIndex ||
+		player.ShowAvatarOnGrid == nil || *player.ShowAvatarOnGrid != showAvatar ||
+		player.FriendCount != 1 || player.RunCount != 1 || player.TotalDistanceM != 1234 ||
+		player.TotalMovingDurationMS != 60000 || player.LastSettledAtMS == nil || *player.LastSettledAtMS != 500 ||
 		player.FirstLoginMS == nil || *player.FirstLoginMS != 20 || player.LastLoginMS == nil || *player.LastLoginMS != 30 {
 		t.Fatalf("new player = %+v", player)
 	}
@@ -72,6 +98,8 @@ func TestCityGridAdminPlayers(t *testing.T) {
 	}
 	player = second.Players[0]
 	if player.PlayerID != legacyID || player.Nickname != "玩家 1" || player.Cells != 0 ||
+		player.Cities == nil || len(player.Cities) != 0 || player.ColorIndex != nil ||
+		player.ShowAvatarOnGrid != nil || player.LastSettledAtMS != nil ||
 		player.FirstLoginMS != nil || player.LastLoginMS == nil || *player.LastLoginMS != 10 {
 		t.Fatalf("legacy player after login = %+v", player)
 	}

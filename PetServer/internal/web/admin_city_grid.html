@@ -6,6 +6,17 @@
   <title>格子地盘玩家 · cute pet 后台</title>
   <link rel="stylesheet" href="/static/tabler.min.css">
   <script src="/static/admin-nav.js?v=3"></script>
+  <style>
+    .city-player-table { min-width: 1080px; }
+    .city-player-avatar { flex: 0 0 36px; }
+    .city-player-avatar-fallback { background: #e8f1ff; color: #1d4ed8; font-weight: 700; }
+    .city-player-copy { min-width: 120px; }
+    .city-player-stack { display: grid; gap: 2px; }
+    .city-player-cities { display: flex; flex-wrap: wrap; gap: 4px; max-width: 270px; }
+    .city-player-cities .badge { font-weight: 500; }
+    .city-player-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+    .city-player-muted { color: var(--tblr-secondary-color, #667382); font-size: 12px; }
+  </style>
 </head>
 <body class="antialiased">
   <div class="page">
@@ -29,17 +40,20 @@
                   <button class="btn btn-primary" type="submit" id="searchButton">搜索</button>
                 </div>
               </form>
+              <p class="text-secondary small mt-3 mb-0">微信不会向小程序提供个人微信号。本页展示后台实际保存的昵称、头像、地盘、偏好、好友和运动数据。</p>
               <p id="playerStatus" class="text-secondary mb-0 mt-3" role="status">加载中…</p>
             </div>
             <div class="table-responsive">
-              <table class="table table-vcenter card-table" aria-labelledby="playersTitle">
+              <table class="table table-vcenter card-table city-player-table" aria-labelledby="playersTitle">
                 <thead>
                   <tr>
-                    <th scope="col">玩家 ID</th>
-                    <th scope="col">昵称</th>
-                    <th scope="col" class="text-end">当前格子数</th>
-                    <th scope="col">首次登录</th>
-                    <th scope="col">最近登录</th>
+                    <th scope="col">玩家</th>
+                    <th scope="col">地盘</th>
+                    <th scope="col">城市分布</th>
+                    <th scope="col">显示偏好</th>
+                    <th scope="col" class="text-end">好友</th>
+                    <th scope="col">运动记录</th>
+                    <th scope="col">登录记录</th>
                   </tr>
                 </thead>
                 <tbody id="playerRows"></tbody>
@@ -65,31 +79,171 @@
     const previousPage = document.getElementById('previousPage');
     const nextPage = document.getElementById('nextPage');
     const pageSize = 25;
+    const colorPalette = [
+      { name: '天空蓝', hex: '#3B82F6' },
+      { name: '活力橙', hex: '#F97316' },
+      { name: '薄荷绿', hex: '#10B981' },
+      { name: '紫罗兰', hex: '#A855F7' },
+      { name: '樱花粉', hex: '#EC4899' },
+      { name: '琥珀黄', hex: '#EAB308' },
+      { name: '青碧色', hex: '#06B6D4' },
+      { name: '珊瑚红', hex: '#EF4444' },
+      { name: '靛青色', hex: '#6366F1' },
+      { name: '青柠绿', hex: '#84CC16' },
+      { name: '玫红色', hex: '#F43F5E' },
+      { name: '天青色', hex: '#0EA5E9' },
+      { name: '焦糖棕', hex: '#B45309' },
+      { name: '松石绿', hex: '#14B8A6' },
+      { name: '葡萄紫', hex: '#9333EA' },
+      { name: '石板灰', hex: '#64748B' },
+      { name: '深海蓝', hex: '#1D4ED8' },
+      { name: '墨绿', hex: '#047857' },
+      { name: '酒红', hex: '#991B1B' },
+      { name: '深紫', hex: '#6D28D9' },
+      { name: '炭灰', hex: '#334155' },
+      { name: '深棕', hex: '#78350F' }
+    ];
     const dateFormat = new Intl.DateTimeFormat('zh-CN', {
       dateStyle: 'medium',
       timeStyle: 'short',
       hourCycle: 'h23'
     });
     const numberFormat = new Intl.NumberFormat('zh-CN');
+    const compactNumberFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
     let activeQuery = '';
     let currentOffset = 0;
     let matched = 0;
     let loading = false;
 
+    function addLine(container, text, className = 'city-player-muted') {
+      const line = document.createElement('div');
+      line.className = className;
+      line.textContent = text;
+      container.append(line);
+    }
+
+    function formatTime(value) {
+      return value == null ? '未记录' : dateFormat.format(value);
+    }
+
+    function formatDistance(meters) {
+      if (meters >= 1000) return compactNumberFormat.format(meters / 1000) + ' km';
+      return numberFormat.format(Math.round(meters || 0)) + ' m';
+    }
+
+    function formatDuration(milliseconds) {
+      const minutes = Math.round((milliseconds || 0) / 60000);
+      if (minutes < 60) return minutes + ' 分钟';
+      const hours = Math.floor(minutes / 60);
+      const remainder = minutes % 60;
+      return remainder ? hours + ' 小时 ' + remainder + ' 分钟' : hours + ' 小时';
+    }
+
+    function avatarFallback(nickname) {
+      const fallback = document.createElement('span');
+      fallback.className = 'city-player-avatar-fallback';
+      fallback.textContent = Array.from((nickname || '').trim())[0] || '玩';
+      return fallback;
+    }
+
+    function renderAvatar(player) {
+      const avatar = document.createElement('span');
+      avatar.className = 'avatar avatar-sm city-player-avatar';
+      if (!player.avatarUrl) {
+        avatar.append(avatarFallback(player.nickname));
+        return avatar;
+      }
+      const image = document.createElement('img');
+      image.src = player.avatarUrl;
+      image.alt = '';
+      image.loading = 'lazy';
+      image.addEventListener('error', () => image.replaceWith(avatarFallback(player.nickname)), { once: true });
+      avatar.append(image);
+      return avatar;
+    }
+
     function renderPlayers(players) {
       const fragment = document.createDocumentFragment();
       for (const player of players) {
         const row = document.createElement('tr');
-        row.insertCell().textContent = player.playerId;
-        row.insertCell().textContent = player.nickname;
-        const cells = row.insertCell();
-        cells.className = 'text-end';
-        cells.textContent = numberFormat.format(player.cells);
-        for (const time of [player.firstLoginMs, player.lastLoginMs]) {
-          const cell = row.insertCell();
-          cell.className = 'text-nowrap';
-          cell.textContent = time == null ? '未记录' : dateFormat.format(time);
+
+        const playerCell = row.insertCell();
+        const playerBox = document.createElement('div');
+        playerBox.className = 'd-flex align-items-center gap-2';
+        const playerCopy = document.createElement('div');
+        playerCopy.className = 'city-player-copy';
+        const nickname = document.createElement('div');
+        nickname.className = 'fw-semibold text-truncate';
+        nickname.textContent = player.nickname;
+        playerCopy.append(nickname);
+        addLine(playerCopy, 'ID ' + player.playerId);
+        playerBox.append(renderAvatar(player), playerCopy);
+        playerCell.append(playerBox);
+
+        const territory = row.insertCell();
+        const territoryStack = document.createElement('div');
+        territoryStack.className = 'city-player-stack';
+        addLine(territoryStack, numberFormat.format(player.cells) + ' 格', 'fw-semibold');
+        addLine(territoryStack, compactNumberFormat.format((player.area || 0) / 1000000) + ' km²');
+        addLine(territoryStack, player.cityCount ? player.cityCount + ' 个城市' : '暂无城市');
+        territory.append(territoryStack);
+
+        const cities = row.insertCell();
+        const cityList = document.createElement('div');
+        cityList.className = 'city-player-cities';
+        if (player.cities && player.cities.length) {
+          for (const item of player.cities) {
+            const badge = document.createElement('span');
+            badge.className = 'badge bg-blue-lt';
+            badge.textContent = (item.name || item.city) + ' · ' + numberFormat.format(item.cells) + ' 格';
+            cityList.append(badge);
+          }
+        } else {
+          addLine(cityList, '暂未占地');
         }
+        cities.append(cityList);
+
+        const preferences = row.insertCell();
+        const preferenceStack = document.createElement('div');
+        preferenceStack.className = 'city-player-stack';
+        const color = Number.isInteger(player.colorIndex) ? colorPalette[player.colorIndex] : null;
+        const colorLine = document.createElement('div');
+        if (color) {
+          const dot = document.createElement('span');
+          dot.className = 'city-player-dot';
+          dot.style.backgroundColor = color.hex;
+          colorLine.append(dot, document.createTextNode(color.name));
+        } else {
+          colorLine.className = 'city-player-muted';
+          colorLine.textContent = '颜色未设置';
+        }
+        preferenceStack.append(colorLine);
+        const avatarPreference = player.showAvatarOnGrid == null
+          ? '格子头像未设置'
+          : player.showAvatarOnGrid ? '格子显示头像' : '格子不显示头像';
+        addLine(preferenceStack, avatarPreference);
+        preferences.append(preferenceStack);
+
+        const friends = row.insertCell();
+        friends.className = 'text-end';
+        friends.textContent = numberFormat.format(player.friendCount);
+
+        const exercise = row.insertCell();
+        const exerciseStack = document.createElement('div');
+        exerciseStack.className = 'city-player-stack';
+        addLine(exerciseStack, numberFormat.format(player.runCount) + ' 次', 'fw-semibold');
+        addLine(exerciseStack, '累计 ' + formatDistance(player.totalDistanceM));
+        addLine(exerciseStack, '运动 ' + formatDuration(player.totalMovingDurationMs));
+        addLine(exerciseStack, '最近结算 ' + formatTime(player.lastSettledAtMs));
+        exercise.append(exerciseStack);
+
+        const logins = row.insertCell();
+        const loginStack = document.createElement('div');
+        loginStack.className = 'city-player-stack text-nowrap';
+        addLine(loginStack, '首次 ' + formatTime(player.firstLoginMs));
+        addLine(loginStack, '最近 ' + formatTime(player.lastLoginMs));
+        logins.append(loginStack);
+
         fragment.append(row);
       }
       rows.replaceChildren(fragment);

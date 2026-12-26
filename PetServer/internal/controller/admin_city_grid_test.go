@@ -24,6 +24,20 @@ func TestAdminCityGridPlayersAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := store.SaveProfile(context.Background(), id, "后台测试玩家", []byte("avatar")); err != nil {
+		t.Fatal(err)
+	}
+	colorIndex := 3
+	showAvatar := true
+	if err := store.SavePreferences(context.Background(), id, model.CityGridPreferences{
+		ColorIndex: colorIndex, ShowAvatarOnGrid: showAvatar,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReportCells(context.Background(), id, "admin-test-run", model.CityGridBeijing,
+		[]model.CityGridCoordinate{{Row: 1, Col: 2}}, 20); err != nil {
+		t.Fatal(err)
+	}
 	auth := service.NewAuthService("admin", "test-admin-password", "")
 	controller := &AdminController{authSvc: auth, cityGridStore: store}
 	session, _, ok := auth.Login("admin", "test-admin-password")
@@ -72,6 +86,12 @@ func TestAdminCityGridPlayersAuthorization(t *testing.T) {
 				}
 				if result.Code != 0 || result.Data.Total != 1 || len(result.Data.Players) != 1 || result.Data.Players[0].PlayerID != id {
 					t.Fatalf("unexpected response: %s", body)
+				}
+				player := result.Data.Players[0]
+				if player.AvatarURL == "" || player.CityCount != 1 || len(player.Cities) != 1 ||
+					player.Cities[0].Name != "北京市" || player.ColorIndex == nil || *player.ColorIndex != colorIndex ||
+					player.ShowAvatarOnGrid == nil || *player.ShowAvatarOnGrid != showAvatar {
+					t.Fatalf("admin player fields missing: %+v", player)
 				}
 			}
 		})

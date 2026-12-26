@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS cgr_cells (
     PRIMARY KEY (city, row, col)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS cgr_cells_owner ON cgr_cells(city, player_id);
+CREATE INDEX IF NOT EXISTS cgr_cells_player ON cgr_cells(player_id, city);
 CREATE TABLE IF NOT EXISTS cgr_invites (
     token_hash BLOB PRIMARY KEY,
     inviter_id INTEGER NOT NULL REFERENCES cgr_players(id),

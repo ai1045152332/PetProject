@@ -3,7 +3,8 @@
     "pages/run/run",
     "pages/index/index",
     "pages/result/result",
-    "pages/rank/rank"
+    "pages/rank/rank",
+    "pages/season-history/season-history"
   ],
   "window": {
     "navigationBarBackgroundColor": "#ffffff",

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -191,6 +192,11 @@ func buildDeps() (*deps, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("初始化城格跑数据库失败: %w", err)
 	}
+	if err := cityGridStore.AdvanceSeason(context.Background(), time.Now()); err != nil {
+		_ = cityGridStore.Close()
+		return nil, nil, fmt.Errorf("初始化城格跑赛季失败: %w", err)
+	}
+	stopSeasonWorker := startCityGridSeasonWorker(cityGridStore)
 	adminCtrl.SetCityGridStore(cityGridStore)
 	var cityGridSvc *service.CityGridService
 	appID := os.Getenv("PETSERVER_CITY_GRID_APP_ID")
@@ -208,6 +214,7 @@ func buildDeps() (*deps, func(), error) {
 		_ = siteVisitSvc.Flush()
 		store.Close()
 		_ = socialRepo.Close()
+		stopSeasonWorker()
 		_ = cityGridStore.Close()
 	}
 	return &deps{handler: handler, store: store}, cleanup, nil

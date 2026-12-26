@@ -15,7 +15,7 @@ func initCityGridSchema(db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, cityGridSchema); err != nil {
+	if _, err := tx.ExecContext(ctx, cityGridSchema+cityGridSeasonSchema); err != nil {
 		return err
 	}
 	// Old player rows carry no first-login time. Leave missing timestamps NULL.

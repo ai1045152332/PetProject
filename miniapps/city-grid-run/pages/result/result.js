@@ -1,4 +1,5 @@
 const app = getApp();
+const api = require('../../utils/api.js');
 const store = require('../../utils/store.js');
 const colors = require('../../utils/colors.js');
 const grid = require('../../utils/grid.js');
@@ -48,9 +49,10 @@ Page({
     const fromHistory = !!options && options.source === 'history';
     const profile = store.getProfile(testMode);
     const account = store.getProfile(false);
+    const playerId = api.getSessionPlayerId() || profile.playerId;
     const lastRun = app.globalData.lastRun;
-    const match = !fromHistory && lastRun && lastRun.testMode === testMode && (testMode || lastRun.playerId === profile.playerId);
-    this.run = match ? lastRun : store.latestRun(testMode, profile.playerId, grid.getCity().code);
+    const match = !fromHistory && lastRun && lastRun.testMode === testMode && (testMode || lastRun.playerId === playerId);
+    this.run = match ? lastRun : store.latestRun(testMode, playerId, (options && options.city) || grid.getCity().code);
     const raw = this.run || {
       time: '', newCells: 0, distance: 0, totalCells: 0, area: 0, nearbyRate: 0
     };

@@ -23,6 +23,12 @@ type CityGridCoordinate struct {
 	Col int `json:"col"`
 }
 
+// CityGridClaim records when a cell qualified during server track validation.
+type CityGridClaim struct {
+	CityGridCoordinate
+	QualifiedAtMS int64
+}
+
 type CityGridCellReport struct {
 	RunID  string          `json:"runId"`
 	City   string          `json:"city"`

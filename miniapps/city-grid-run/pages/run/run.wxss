@@ -265,7 +265,8 @@
 .profile-pane .profile-section + .profile-section { margin-top: 0; }
 .profile-share-section { order: 1; }
 .profile-info-section { order: 2; }
-.profile-settings-section { order: 3; }
+.profile-season-section { order: 3; }
+.profile-settings-section { order: 4; }
 .profile-share-section { position: relative; }
 .share-card { position: relative; }
 .share-card-pressed { opacity: .94; }

@@ -6,38 +6,49 @@ const grid = require('../../utils/grid.js');
 
 Page({
   data: {
-    testMode: false, tab: 'city', rankBoard: { podium: [], rows: [] }, canLoadMoreFriends: false, status: ''
+    testMode: false, tab: 'city', cityName: '北京市',
+    rankBoard: { podium: [], rows: [] }, canLoadMoreFriends: false, status: ''
   },
   onLoad(options = {}) {
     const testMode = options.mode === 'test';
     this.friendRankLimit = mock.FRIEND_PAGE_SIZE;
     this.setData({ testMode, tab: options.tab === 'friend' ? 'friend' : 'city' });
+  },
+  onShow() {
     this.refresh();
   },
   switchTab(e) {
+    if (e.currentTarget.dataset.tab === this.data.tab) return;
     this.setData({ tab: e.currentTarget.dataset.tab });
     this.refresh();
+  },
+  openSeasonHistory() {
+    wx.navigateTo({ url: '/pages/season-history/season-history' });
   },
   async refresh() {
     const version = this.version = (this.version || 0) + 1;
     const profile = store.getProfile(this.data.testMode);
-    this.setData({ rankBoard: colors.rankSections([]), canLoadMoreFriends: false, status: '' });
+    const city = this.city = grid.getCity();
+    this.setData({
+      cityName: city.name, rankBoard: colors.rankSections([]), canLoadMoreFriends: false, status: ''
+    });
     if (this.data.testMode) {
       this.refreshTestRanks(profile.colorIndex || 0);
       return;
     }
-    if (this.data.tab === 'friend') {
-      this.setData({ status: '微信小程序无法读取微信好友关系。' });
-      return;
-    }
-    this.setData({ status: '正在加载城市榜' });
+    const { tab } = this.data;
+    const friend = tab === 'friend';
+    const title = friend ? '好友榜' : '城市榜';
+    const emptyStatus = friend ? '本赛季暂无好友战绩' : '本赛季暂无城市战绩';
+    const myColor = colors.getColor(profile.colorIndex || 0).hex;
+    this.setData({ status: '正在加载' + title });
     try {
-      const { playerId, result } = await api.leaderboard();
-      if (this.version !== version) return;
-      const myColor = colors.getColor(profile.colorIndex || 0).hex;
+      const { playerId, result } = await (friend ? api.friendLeaderboard(city.code) : api.leaderboard(city.code));
+      if (this.version !== version || api.getSessionPlayerId() !== playerId) return;
+      const limit = friend ? colors.FRIEND_RANK_LIMIT : colors.CITY_RANK_LIMIT;
       this.setData({
-        rankBoard: colors.rankSections(colors.cityRankRows(result, playerId, myColor)),
-        status: result.length ? '' : '暂无城市战绩'
+        rankBoard: colors.rankSections(colors.cityRankRows(result, playerId, myColor, limit)),
+        status: result.length ? '' : emptyStatus
       });
     } catch (err) {
       if (this.version === version) this.setData({ status: err.message });

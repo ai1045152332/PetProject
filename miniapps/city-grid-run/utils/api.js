@@ -4,6 +4,7 @@ const store = require('./store.js');
 const { CITY_RANK_LIMIT, FRIEND_RANK_LIMIT } = require('./colors.js');
 
 let session;
+let sessionPlayerId;
 let loginPromise;
 
 function request(path, method, data, token) {
@@ -14,9 +15,9 @@ function request(path, method, data, token) {
       data,
       timeout: 12000,
       header: token ? { Authorization: 'Bearer ' + token } : {},
-      success: ({ statusCode, data: body }) => {
+      success: ({ statusCode, data: body, header }) => {
         if (statusCode === 200 && body && body.code === 0) {
-          resolve(body.data);
+          resolve({ result: body.data, header });
           return;
         }
         const message = statusCode === 404 ? '占地接口尚未部署' : (body && body.msg) || '占地服务暂不可用';
@@ -43,11 +44,12 @@ function login() {
       success: ({ code }) => code ? resolve(code) : reject(new Error('微信登录未返回凭证')),
       fail: () => reject(new Error('微信登录失败，请重试'))
     });
-  }).then(code => request('/login', 'POST', { code })).then(value => {
+  }).then(code => request('/login', 'POST', { code })).then(({ result: value }) => {
     if (!value || !Number.isInteger(value.playerId) || !value.token || !Number.isFinite(value.expiresAtMs)) {
       throw new Error('服务器返回的登录凭证无效');
     }
     session = value;
+    sessionPlayerId = value.playerId;
     return value;
   }).finally(() => { loginPromise = null; });
   return loginPromise;
@@ -65,8 +67,8 @@ async function authorized(path, method, data, prepare) {
   for (let attempt = 0; ; attempt++) {
     if (prepare) prepare(user.playerId);
     try {
-      const result = await request(path, method, data, user.token);
-      return { playerId: user.playerId, result };
+      const response = await request(path, method, data, user.token);
+      return { playerId: user.playerId, ...response };
     } catch (err) {
       if (err.statusCode !== 401 || attempt > 0) throw err;
       if (session === user) session = null;
@@ -91,17 +93,46 @@ function avatarURL(path) {
   return typeof path === 'string' && path.startsWith('/api/city-grid/avatars/') ? config.API_BASE_URL + path : '';
 }
 
-async function leaderboard() {
-  const { playerId, result } = await authorized('/leaderboard', 'GET', { city: grid.getCity().code, limit: CITY_RANK_LIMIT });
-  return { playerId, result: result.map(entry => Object.assign({}, entry, { avatarUrl: avatarURL(entry.avatarUrl) })) };
+function rankAvatars(entries) {
+  return entries.map(entry => Object.assign({}, entry, { avatarUrl: avatarURL(entry.avatarUrl) }));
 }
 
-async function friendLeaderboard() {
+async function leaderboard(city = grid.getCity().code, scope = 'season') {
+  const query = { city, limit: CITY_RANK_LIMIT };
+  if (scope === 'territory') query.scope = scope;
+  const { playerId, result, header } = await authorized('/leaderboard', 'GET', query);
+  if (scope === 'territory') {
+    // Earlier servers accept unknown query parameters and return the season board.
+    const scopeHeader = Object.keys(header || {}).find(key => key.toLowerCase() === 'x-city-grid-rank-scope');
+    if (!scopeHeader || header[scopeHeader] !== scope) throw new Error('地盘总榜暂未开放，点此重试');
+  }
+  return { playerId, result: rankAvatars(result) };
+}
+
+async function friendLeaderboard(city = grid.getCity().code) {
   const { playerId, result } = await authorized('/friends/leaderboard', 'GET', {
-    city: grid.getCity().code,
+    city,
     limit: FRIEND_RANK_LIMIT
   });
-  return { playerId, result: result.map(entry => Object.assign({}, entry, { avatarUrl: avatarURL(entry.avatarUrl) })) };
+  return { playerId, result: rankAvatars(result) };
+}
+
+async function season(city, number) {
+  const { playerId, result } = await authorized('/season', 'GET', number ? { city, number } : { city });
+  const previous = result.previous;
+  return {
+    playerId,
+    result: {
+      current: result.current,
+      selected: result.selected && Object.assign({}, result.selected, { ranks: rankAvatars(result.selected.ranks || []) }),
+      previous: previous && Object.assign({}, previous, { ranks: rankAvatars(previous.ranks || []) }),
+      rewards: result.rewards || []
+    }
+  };
+}
+
+function getSessionPlayerId() {
+  return sessionPlayerId;
 }
 
 function createInvite() {
@@ -112,7 +143,7 @@ function acceptInvite(inviteToken) {
   return authorized('/friends/accept', 'POST', { inviteToken });
 }
 
-function territory() { return authorized('/territory', 'GET', { city: grid.getCity().code }); }
+function territory(city = grid.getCity().code) { return authorized('/territory', 'GET', { city }); }
 
 function preferences() {
   return authorized('/preferences', 'GET', {});
@@ -147,6 +178,6 @@ async function saveProfile(nickname, avatarPath, playerId) {
 }
 
 module.exports = {
-  hasAuth, login, submitRun, reportCells, nearbyCells, leaderboard, friendLeaderboard,
+  hasAuth, login, getSessionPlayerId, submitRun, reportCells, nearbyCells, leaderboard, friendLeaderboard, season,
   createInvite, acceptInvite, territory, preferences, savePreferences, saveProfile, avatarURL
 };

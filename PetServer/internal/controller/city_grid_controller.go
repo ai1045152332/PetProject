@@ -21,6 +21,7 @@ import (
 
 const (
 	cityGridAPIPrefix       = "/api/city-grid"
+	cityGridCityRankLimit   = 10
 	cityGridFriendRankLimit = 50
 )
 
@@ -38,6 +39,7 @@ func (c *CityGridController) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/runs/cells", c.handle(c.reportCells))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/cells", c.handle(c.cells))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/leaderboard", c.handle(c.leaderboard))
+	mux.HandleFunc("GET "+cityGridAPIPrefix+"/season", c.handle(c.season))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/territory", c.handle(c.territory))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/profile", c.handle(c.profile))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/preferences", c.handle(c.preferences))
@@ -154,17 +156,57 @@ func (c *CityGridController) leaderboard(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	q := r.URL.Query()
-	const cityRankLimit = 10
-	limit, err := cityGridQueryInt(q.Get("limit"), cityRankLimit)
+	limit, err := cityGridQueryInt(q.Get("limit"), cityGridCityRankLimit)
 	if err != nil {
 		writeCityGridResult(w, nil, service.ErrCityGridInvalid)
 		return
 	}
-	ranks, err := c.svc.Leaderboard(r.Context(), q.Get("city"), min(limit, cityRankLimit))
+	scope := q.Get("scope")
+	leaderboard := c.svc.Leaderboard
+	switch scope {
+	case "", "season":
+	case "territory":
+		leaderboard = c.svc.TerritoryLeaderboard
+	default:
+		writeCityGridResult(w, nil, service.ErrCityGridInvalid)
+		return
+	}
+	ranks, err := leaderboard(r.Context(), q.Get("city"), min(limit, cityGridCityRankLimit))
+	if err == nil && scope == "territory" {
+		w.Header().Set("X-City-Grid-Rank-Scope", scope)
+	}
 	for i := range ranks {
 		ranks[i].AvatarURL = cityGridAvatarURL(ranks[i].PlayerID, ranks[i].AvatarVersion)
 	}
 	writeCityGridResult(w, ranks, err)
+}
+
+func (c *CityGridController) season(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	var selected []int64
+	if value := q.Get("number"); value != "" {
+		number, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || number <= 0 {
+			writeCityGridResult(w, nil, service.ErrCityGridInvalid)
+			return
+		}
+		selected = append(selected, number)
+	}
+	status, err := c.svc.SeasonStatus(r.Context(), q.Get("city"), playerID, cityGridCityRankLimit, selected...)
+	for _, past := range []*model.CityGridPastSeason{status.Previous, status.Selected} {
+		if past == nil {
+			continue
+		}
+		for i := range past.Ranks {
+			rank := &past.Ranks[i]
+			rank.AvatarURL = cityGridAvatarURL(rank.PlayerID, rank.AvatarVersion)
+		}
+	}
+	writeCityGridResult(w, status, err)
 }
 
 func (c *CityGridController) createInvite(w http.ResponseWriter, r *http.Request) {

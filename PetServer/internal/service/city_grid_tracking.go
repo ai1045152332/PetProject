@@ -26,6 +26,7 @@ type cityGridTracking struct {
 	distanceAnchor model.CityGridPoint
 	cell           model.CityGridCoordinate
 	cellSince      int64
+	qualifiedAt    int64
 	cellAnchor     model.CityGridPoint
 	cellDistance   float64
 }
@@ -45,7 +46,7 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 		t.speedSamples = append(t.speedSamples[:0], point)
 		t.distanceAnchor = point
 		t.cell, t.cellSince = cell, point.TimestampMS
-		t.cellAnchor, t.cellDistance = point, 0
+		t.cellAnchor, t.cellDistance, t.qualifiedAt = point, 0, 0
 		return 0, 0, 0, nil
 	}
 
@@ -70,7 +71,7 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 
 	if t.cellSince == 0 || t.cell != cell {
 		t.cell, t.cellSince = cell, point.TimestampMS
-		t.cellAnchor, t.cellDistance = point, 0
+		t.cellAnchor, t.cellDistance, t.qualifiedAt = point, 0, 0
 	} else {
 		cellStep := cityGridDistance(t.cellAnchor, point)
 		if cellStep >= cityGridMinMovementMeters {
@@ -92,6 +93,9 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 	}
 	if point.TimestampMS-t.cellSince < cityGridDwellMS && t.cellDistance < cityGridCellClaimMeters {
 		return distance, gap, movingElapsed, nil
+	}
+	if t.qualifiedAt == 0 {
+		t.qualifiedAt = min(point.TimestampMS, t.cellSince+cityGridDwellMS)
 	}
 	return distance, gap, movingElapsed, &cell
 }

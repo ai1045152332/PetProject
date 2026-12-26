@@ -7,6 +7,7 @@ const mock = require('../../utils/mock.js');
 const config = require('../../utils/config.js');
 const api = require('../../utils/api.js');
 const cities = require('../../utils/cities.js');
+const { emptySeasonView, seasonView } = require('../../utils/season.js');
 const { RunTracking, MAX_GAP_MS } = require('../../utils/run-tracking.js');
 
 const MAX_RUN_POINTS = 5000;
@@ -61,6 +62,7 @@ Page({
     rankStatus: '',
     friendRankStatus: '',
     friendNotice: '',
+    ...emptySeasonView(),
     mapStatus: '',
     canDiscardRun: false,
     needLogin: false,
@@ -103,6 +105,8 @@ Page({
     } else {
       grid.useCity({ code: account.city || 'beijing', name: account.cityName || '北京市' });
     }
+    this.cityContext = grid.getCity();
+    this.seasonRequest = null;
     if (!this.lastRealPosition && Number.isFinite(account.lastLatitude) && Number.isFinite(account.lastLongitude)) {
       this.lastRealPosition = { latitude: account.lastLatitude, longitude: account.lastLongitude };
     }
@@ -120,13 +124,13 @@ Page({
     this.friendRankLimit = mock.FRIEND_PAGE_SIZE;
     this.playerId = null;
     this.lastCellsRequest = null;
-    this.rankLoading = false;
+    this.cityRankRequest = null;
     this.friendLoading = false;
     this.inviteRedeeming = false;
     this.inviteToken = '';
     this.invitePreparing = false;
     this.shareArea = null;
-    this.territoryLoading = false;
+    this.territoryRequest = null;
     this.pendingRun = testMode ? null : store.getPendingRun();
     this.running = false;
     this.wasRunning = false;
@@ -162,6 +166,7 @@ Page({
       currentInCity: savedInCity, outsideCity,
       showNativeMap: supportsNativeMap(),
       rankStatus: '', friendRankStatus: '', friendNotice: '',
+      ...emptySeasonView(),
       mapStatus: '', canDiscardRun: false,
       territoryStatus: '',
       needLogin, editingProfile: false, avatarPath: '', draftNickname: '', loginError: '', authorizing: false,
@@ -260,16 +265,20 @@ Page({
     if (!selected) return;
     const cityPicker = cities.pickerState(selected.code);
     this.modeVersion = (this.modeVersion || 0) + 1;
-    this.rankLoading = false;
     this.friendLoading = false;
-    this.territoryLoading = false;
     grid.useCity(selected);
     store.saveProfile({ city: selected.code, cityName: selected.name, citySelected: true }, false);
+    this.cityContext = grid.getCity();
+    this.seasonRequest = null;
+    this.cityRankRequest = null;
+    this.friendLoading = false;
+    this.territoryRequest = null;
     this.cells = {};
     this.serverCells = {};
     this.serverPlayers = {};
     this.serverRanks = [];
     this.friendRanks = [];
+    this.shareArea = null;
     this.lastCellsRequest = null;
     this.setShareArea(null);
     this.scale = 16;
@@ -292,7 +301,9 @@ Page({
       rankBoard: { podium: [], rows: [] },
       rankStatus: '',
       friendRankStatus: '',
-      friendNotice: ''
+      friendNotice: '',
+      territoryStatus: '',
+      ...emptySeasonView()
     });
     this.refreshLatestResult();
     this.buildRender();
@@ -301,7 +312,8 @@ Page({
       this.loadNearbyCells(true);
       if (this.data.tab === 'city') this.loadCityRanks();
       if (this.data.tab === 'friend') this.loadFriendRanks();
-      if (this.data.tab === 'card') this.loadTerritory();
+      this.loadTerritory();
+      this.loadSeason();
     }
   },
   locateMe() {
@@ -404,12 +416,19 @@ Page({
       this.loadNearbyCells();
       if (!this.data.needLogin) {
         this.redeemPendingInvite();
+        this.loadTerritory();
+        if (this.data.tab === 'city') this.loadCityRanks();
         if (this.data.tab === 'friend') this.loadFriendRanks();
+        this.loadSeason();
       }
     }
   },
   onUnload() {
     this.modeVersion++;
+    this.cityContext = null;
+    this.cityRankRequest = null;
+    this.seasonRequest = null;
+    this.territoryRequest = null;
     this.stopRun();
   },
   refreshColor() {
@@ -473,12 +492,13 @@ Page({
     this.refreshRanks();
     if (!this.data.testMode && this.data.tab === 'city') this.loadCityRanks();
     if (!this.data.testMode && this.data.tab === 'friend') this.loadFriendRanks();
+    this.loadSeason();
   },
   refreshLatestResult() {
     const { testMode, needLogin } = this.data;
     const profile = store.getProfile(testMode);
-    const city = testMode ? null : grid.getCity().code;
-    this.latestResult = !testMode && needLogin ? null : store.latestRun(testMode, profile.playerId, city);
+    this.latestResult = !testMode && needLogin ? null :
+      store.latestRun(testMode, this.playerId || profile.playerId, this.cityContext.code);
     const run = this.latestResult;
     this.setData({ latestResult: run ? {
       distance: run.distance >= 1000 ? (run.distance / 1000).toFixed(2) : run.distance,
@@ -489,31 +509,23 @@ Page({
     this.setShareArea(this.shareArea);
   },
   async loadTerritory() {
-    if (this.data.testMode || this.data.needLogin || this.territoryLoading) return;
-    const version = this.modeVersion;
-    this.territoryLoading = true;
-    this.setShareArea(null);
-    this.setData({ territoryStatus: '正在读取地盘' });
+    if (this.data.testMode || this.data.needLogin || this.territoryRequest) return;
+    const city = this.cityContext;
+    const request = {};
+    this.territoryRequest = request;
+    if (this.shareArea == null) this.setData({ territoryStatus: '正在读取地盘' });
     try {
-      let area;
-      try {
-        const { result } = await api.territory();
-        area = result.area;
-      } catch (error) {
-        if (error.statusCode !== 404 || version !== this.modeVersion) throw error;
-        const { playerId, result } = await api.leaderboard();
-        const mine = result.find(entry => entry.playerId === playerId);
-        if (!mine) throw error;
-        area = mine.area;
-      }
-      if (version !== this.modeVersion) return;
+      const { playerId, result } = await api.territory(city.code);
+      if (this.territoryRequest !== request || api.getSessionPlayerId() !== playerId) return;
+      this.applyPlayer(playerId, { refreshTerritory: false });
+      const { area } = result;
       this.setShareArea(area);
       this.setData({ territoryStatus: area > 0 || this.latestResult ? '' : '占领地盘后即可分享' });
       this.buildRender();
     } catch (error) {
-      if (version === this.modeVersion) this.setData({ territoryStatus: '地盘读取失败，点此重试' });
+      if (this.territoryRequest === request) this.setData({ territoryStatus: '地盘读取失败，点此重试' });
     } finally {
-      if (version === this.modeVersion) this.territoryLoading = false;
+      if (this.territoryRequest === request) this.territoryRequest = null;
     }
   },
   setShareArea(area) {
@@ -555,53 +567,90 @@ Page({
     this.refreshRanks();
   },
   async loadCityRanks() {
-    if (this.data.testMode || this.data.needLogin || this.rankLoading) return;
-    const version = this.modeVersion;
-    this.rankLoading = true;
+    if (this.data.testMode || this.data.needLogin || this.cityRankRequest) return;
+    const city = this.cityContext;
+    const request = {};
+    this.cityRankRequest = request;
     this.setData({ rankStatus: '正在加载城市榜' });
     try {
-      const { playerId, result } = await api.leaderboard();
-      if (version !== this.modeVersion) return;
+      const { playerId, result } = await api.leaderboard(city.code);
+      if (this.cityRankRequest !== request || api.getSessionPlayerId() !== playerId) return;
       this.applyPlayer(playerId);
       this.serverRanks = result;
       this.refreshRanks();
-      this.setData({ rankStatus: result.length ? '' : '暂无城市战绩' });
+      this.setData({ rankStatus: result.length ? '' : '本赛季暂无城市战绩' });
       this.buildRender();
-      if (this.shareArea == null && !result.some(entry => entry.playerId === playerId)) this.loadTerritory();
     } catch (err) {
-      if (version === this.modeVersion) this.setData({ rankStatus: err.message });
+      if (this.cityRankRequest === request) this.setData({ rankStatus: err.message });
     } finally {
-      if (version === this.modeVersion) this.rankLoading = false;
+      if (this.cityRankRequest === request) this.cityRankRequest = null;
     }
   },
   async loadFriendRanks() {
     if (this.data.testMode || this.data.needLogin || this.friendLoading) return;
     this.prepareInvite();
-    const version = this.modeVersion;
+    const city = this.cityContext;
     this.friendLoading = true;
     this.setData({ friendRankStatus: '正在加载好友榜' });
     try {
-      const { playerId, result } = await api.friendLeaderboard();
-      if (version !== this.modeVersion) return;
+      const { playerId, result } = await api.friendLeaderboard(city.code);
+      if (city !== this.cityContext || api.getSessionPlayerId() !== playerId) return;
       this.applyPlayer(playerId);
       this.friendRanks = result;
       this.refreshRanks();
       const hasFriend = result.some(entry => entry.playerId !== playerId);
-      this.setData({ friendRankStatus: hasFriend ? '' : '分享链接邀请好友，好友会出现在这里' });
+      this.setData({ friendRankStatus: hasFriend ? '' : '暂无好友战绩' });
     } catch (err) {
-      if (version === this.modeVersion) this.setData({ friendRankStatus: err.message || '好友榜加载失败，点此重试' });
+      if (city === this.cityContext) this.setData({ friendRankStatus: err.message || '好友榜加载失败，点此重试' });
     } finally {
-      if (version === this.modeVersion) this.friendLoading = false;
+      if (city === this.cityContext) this.friendLoading = false;
     }
   },
-  applyPlayer(playerId) {
+  openSeasonHistory() {
+    wx.navigateTo({ url: '/pages/season-history/season-history' });
+  },
+  async loadSeason() {
+    const { testMode, needLogin } = this.data;
+    if (testMode || needLogin || this.seasonRequest) return;
+    const city = this.cityContext;
+    const request = {};
+    this.seasonRequest = request;
+    if (!this.data.seasonCurrent) this.setData({ seasonStatus: '正在加载赛季' });
+    try {
+      const { playerId, result } = await api.season(city.code);
+      if (this.seasonRequest !== request || api.getSessionPlayerId() !== playerId) return;
+      this.applyPlayer(playerId, { refreshSeason: false });
+      this.setData(seasonView(result, playerId, city, this.myColor));
+    } catch (err) {
+      if (this.seasonRequest !== request || this.data.seasonCurrent) return;
+      this.setData({ seasonStatus: err.statusCode === 404 ? '赛季暂未开放' : '赛季数据加载失败，点此重试' });
+    } finally {
+      if (this.seasonRequest === request) this.seasonRequest = null;
+    }
+  },
+  applyPlayer(playerId, { refreshSeason = true, refreshTerritory = true } = {}) {
     if (this.playerId === playerId) return;
-    if (this.playerId != null) this.setShareArea(null);
+    const previousPlayer = this.playerId || store.getProfile(false).playerId;
+    const changed = previousPlayer != null && previousPlayer !== playerId;
     this.playerId = playerId;
     this.serverCells = {};
     this.serverPlayers = {};
     this.serverRanks = [];
     this.friendRanks = [];
+    if (changed) {
+      this.shareArea = null;
+      this.refreshLatestResult();
+      this.refreshRanks();
+      this.setData(emptySeasonView());
+      if (refreshSeason) {
+        this.seasonRequest = null;
+        this.loadSeason();
+      }
+      if (refreshTerritory) {
+        this.territoryRequest = null;
+        this.loadTerritory();
+      }
+    }
   },
   async loadNearbyCells(force = false) {
     if (this.data.testMode || this.data.needLogin || !grid.inCity(this.center)) return;
@@ -619,7 +668,7 @@ Page({
     const version = this.modeVersion;
     try {
       const { playerId, result } = await api.nearbyCells(position, radius);
-      if (version !== this.modeVersion || this.lastCellsRequest !== query) return;
+      if (version !== this.modeVersion || this.lastCellsRequest !== query || api.getSessionPlayerId() !== playerId) return;
       this.applyPlayer(playerId);
       const cells = {};
       const players = {};
@@ -719,13 +768,7 @@ Page({
   },
   confirmedArea() {
     if (this.shareArea != null) return this.shareArea;
-    const rank = this.serverRanks.find(entry => entry.playerId === this.playerId);
-    if (rank) return rank.area;
-    const currentCity = grid.getCity().code;
-    const latest = this.playerId && store.getRuns(false).find(run =>
-      run.playerId === this.playerId && (run.city || 'beijing') === currentCity
-    );
-    return latest ? latest.area : null;
+    return this.latestResult ? this.latestResult.area : null;
   },
   // 示意图沿用当前定位和地盘，横纵使用同一比例。
   buildViewCells(polygons, lines, territoryCenters) {
@@ -897,9 +940,10 @@ Page({
     this.profileGatePending = false;
     if (this.pendingRun) this.setData({ runBtnText: '重试上传', statusText: '有一条待上传战绩', canDiscardRun: true });
     this.locateCurrent(false);
-    if (this.data.tab === 'card') this.loadTerritory();
+    this.loadTerritory();
     if (this.data.tab === 'city') this.loadCityRanks();
     if (this.data.tab === 'friend') this.loadFriendRanks();
+    this.loadSeason();
     this.redeemPendingInvite();
   },
   closeProfile() {
@@ -1054,14 +1098,10 @@ Page({
         statusText = sample.blocked;
         this.resetClaimProgress();
       } else {
-        const cell = this.runTracking.cell;
         if (sample.claimed) {
           this.completedDwell = true;
           if (this.claimHere(pt, this.currentCellStartIdx)) this.newCells++;
-        }
-        if (this.serverCells[cell] === 'me') statusText = '当前格子已占领';
-        else if (this.cells[cell] === 'me') {
-          statusText = '当前格子已点亮，待上报';
+          statusText = testMode ? '当前格子已点亮' : '当前格已达标，结算时核算赛季积分';
           this.resetClaimProgress();
         } else {
           statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒或 ' + sample.remainingMeters + ' 米';
@@ -1344,7 +1384,8 @@ Page({
   },
   viewLatestResult() {
     if (!this.latestResult) return;
-    wx.navigateTo({ url: '/pages/result/result?source=history' + (this.data.testMode ? '&mode=test' : '') });
+    const mode = this.data.testMode ? '&mode=test' : '&city=' + encodeURIComponent(this.cityContext.code);
+    wx.navigateTo({ url: '/pages/result/result?source=history' + mode });
   },
   openShareDetail() {
     if (this.data.latestResult) {

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"petserver/internal/model"
 	"petserver/internal/service"
 	"petserver/internal/storage"
 )
@@ -114,6 +115,25 @@ func TestCityGridInviteAndFriendLeaderboardRoutes(t *testing.T) {
 	inviteeToken := strings.Repeat("cd", 32)
 	inviterID := createPlayer("inviter-openid", inviterToken)
 	inviteeID := createPlayer("invitee-openid", inviteeToken)
+	now := time.Now()
+	if err := store.AdvanceSeason(ctx, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SettleRun(ctx, inviterID, []byte("qualifying-run"), []model.CityGridClaim{{
+		QualifiedAtMS: now.UnixMilli(),
+	}}, model.CityGridCoordinate{}, model.CityGridSummary{
+		RunID: "qualifying-run", City: model.CityGridBeijing, SettledAtMS: now.UnixMilli(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReportCells(ctx, inviteeID, "existing-territory", model.CityGridBeijing,
+		[]model.CityGridCoordinate{{Col: 1}, {Col: 2}}, now.Add(-time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	avatarVersion, err := store.SaveProfile(ctx, inviteeID, "地盘玩家", []byte("avatar"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	NewCityGridController(service.NewCityGridService(store, "app", "secret")).RegisterRoutes(mux)
 	call := func(method, path, token string, payload any) *httptest.ResponseRecorder {
@@ -165,7 +185,54 @@ func TestCityGridInviteAndFriendLeaderboardRoutes(t *testing.T) {
 	for _, entry := range listResponse.Data {
 		found[entry.PlayerID] = true
 	}
-	if len(listResponse.Data) != 2 || !found[inviterID] || !found[inviteeID] {
+	if len(listResponse.Data) != 1 || !found[inviterID] || found[inviteeID] {
 		t.Fatalf("friend leaderboard = %s", listRes.Body.String())
+	}
+	for _, tc := range []struct {
+		path   string
+		token  string
+		status int
+	}{
+		{"/api/city-grid/season?city=beijing", "", http.StatusUnauthorized},
+		{"/api/city-grid/season?city=unknown", inviteeToken, http.StatusBadRequest},
+		{"/api/city-grid/season?city=beijing", inviteeToken, http.StatusOK},
+		{"/api/city-grid/leaderboard?city=beijing&scope=territory", "", http.StatusUnauthorized},
+		{"/api/city-grid/leaderboard?city=unknown&scope=territory", inviteeToken, http.StatusBadRequest},
+		{"/api/city-grid/leaderboard?city=beijing&scope=unknown", inviteeToken, http.StatusBadRequest},
+		{"/api/city-grid/leaderboard?city=beijing&scope=territory&limit=0", inviteeToken, http.StatusBadRequest},
+	} {
+		if res := call(http.MethodGet, tc.path, tc.token, nil); res.Code != tc.status {
+			t.Fatalf("%s status = %d; want %d", tc.path, res.Code, tc.status)
+		}
+	}
+	const cityBoardPath = "/api/city-grid/leaderboard?city=beijing"
+	for _, tc := range []struct {
+		query     string
+		scope     string
+		playerID  int64
+		cells     int
+		avatarURL string
+	}{
+		{"", "", inviterID, 1, ""},
+		{"&scope=season", "", inviterID, 1, ""},
+		{"&scope=territory&limit=1", "territory", inviteeID, 2, cityGridAvatarURL(inviteeID, avatarVersion)},
+	} {
+		res := call(http.MethodGet, cityBoardPath+tc.query, inviteeToken, nil)
+		if res.Code != http.StatusOK || res.Header().Get("X-City-Grid-Rank-Scope") != tc.scope {
+			t.Fatalf("city board query %q returned status %d and headers %v", tc.query, res.Code, res.Header())
+		}
+		var response struct {
+			Data []model.CityGridRank
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		if len(response.Data) != 1 {
+			t.Fatalf("city board query %q returned %s, want one ranked player", tc.query, res.Body)
+		}
+		rank := response.Data[0]
+		if rank.PlayerID != tc.playerID || rank.Rank != 1 || rank.Cells != tc.cells || rank.Area != rank.Cells*model.CityGridCellArea || rank.AvatarURL != tc.avatarURL {
+			t.Fatalf("city board query %q returned unexpected rank: %+v", tc.query, rank)
+		}
 	}
 }

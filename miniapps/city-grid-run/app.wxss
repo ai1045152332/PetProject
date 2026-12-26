@@ -86,6 +86,33 @@ page {
 .leaderboard-notice { padding: 28rpx; border-radius: 28rpx; background: #fff; color: var(--ui-text); font-size: 26rpx; line-height: 1.5; }
 .leaderboard-demo { margin: 14rpx 4rpx 0; color: var(--ui-text); font-size: 22rpx; }
 .leaderboard-more { width: 100%; box-sizing: border-box; margin-top: 16rpx; }
+.rank-scope { display: flex; gap: 10rpx; margin: 0 4rpx 18rpx; }
+.rank-scope-button {
+  margin: 0; padding: 0 18rpx; min-height: 64rpx; line-height: 64rpx;
+  border-radius: 18rpx; background: #fff; color: var(--ui-text); font-size: 24rpx;
+}
+.rank-scope-button.on { background: var(--ui-accent-soft); color: var(--ui-accent-text); font-weight: 650; }
+.rank-scope-button::after { border: 0; }
+.season-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12rpx;
+  padding: 14rpx 16rpx; margin-bottom: 16rpx; border-radius: 16rpx; background: #fff;
+}
+.season-meta, .season-previous-heading, .season-reward-info { min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
+.season-title { color: var(--ui-ink); font-size: 24rpx; font-weight: 650; }
+.season-dates { color: var(--ui-text); font-size: 22rpx; font-variant-numeric: tabular-nums; }
+.season-toggle {
+  flex-shrink: 0; min-height: 60rpx; margin: 0; padding: 0 10rpx;
+  background: transparent; color: var(--ui-accent-text); font-size: 24rpx;
+}
+.season-toggle::after { border: 0; }
+.season-status, .season-rule { margin: 0 4rpx 16rpx; color: var(--ui-text); font-size: 22rpx; }
+.season-previous { margin-top: 22rpx; }
+.season-previous-heading { margin: 0 4rpx 12rpx; }
+.season-medal { flex-shrink: 0; padding: 4rpx 10rpx; border-radius: 8rpx; font-size: 21rpx; font-weight: 650; }
+.season-medal-gold { color: #80510c; background: #fff0cc; }
+.season-medal-silver { color: #445c78; background: #eaf1fa; }
+.season-medal-bronze { color: #814923; background: #fff0e5; }
+.season-reward-row { min-height: 88rpx; }
 .rank-podium { display: flex; align-items: flex-end; justify-content: center; gap: 10rpx; margin-bottom: 18rpx; }
 .podium-place { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; padding: 18rpx 8rpx 20rpx; box-sizing: border-box; border: 1rpx solid var(--medal-line); border-radius: 24rpx; background: linear-gradient(180deg, var(--medal-bg), #fff 88%); color: var(--medal-ink); }
 .podium-place-1 { order: 2; flex: 1.16; padding-top: 34rpx; padding-bottom: 24rpx; --medal-ink: #80510c; --medal-bg: #fff0cc; --medal-line: #ecd8a2; --medal-fill: #f9d67b; --frame-color: #ce8716; }

@@ -1,0 +1,30 @@
+<template name="season-header">
+  <view wx:if="{{seasonCurrent}}" class="season-header">
+    <view class="season-meta">
+      <text class="season-title">第 {{seasonCurrent.number}} 赛季</text>
+      <text class="season-dates">截至 {{seasonCurrent.ends}}（北京时间）</text>
+    </view>
+  </view>
+  <view wx:elif="{{seasonStatus}}" class="season-status" bindtap="loadSeason">{{seasonStatus}}</view>
+  <view wx:if="{{seasonCurrent}}" class="season-rule">
+    本赛季点亮的格子须在截止前结算，每人每格只计一次。城市榜前三获得金、银、铜牌。
+  </view>
+</template>
+
+<template name="season-results">
+  <view wx:if="{{seasonPrevious}}" class="season-previous">
+    <view class="season-previous-heading">
+      <text class="season-title">第 {{seasonPrevious.number}} 赛季结算榜</text>
+      <text class="season-dates">{{seasonPrevious.starts}} 至 {{seasonPrevious.ends}}（北京时间）</text>
+    </view>
+    <view wx:if="{{seasonPrevious.ranks.length}}" class="rank-list leaderboard-list">
+      <view wx:for="{{seasonPrevious.ranks}}" wx:key="id" class="rank-row {{item.id === 'me' ? 'me' : ''}}">
+        <view class="rank-no">{{item.rank}}</view>
+        <text class="rank-name">{{item.name}}{{item.id === 'me' && item.name !== '我' ? '（我）' : ''}}</text>
+        <text wx:if="{{item.medalLabel}}" class="season-medal season-medal-{{item.medal}}">{{item.medalLabel}}</text>
+        <text class="rank-val">{{item.areaText}}</text>
+      </view>
+    </view>
+    <view wx:else class="leaderboard-notice">该赛季暂无城市战绩</view>
+  </view>
+</template>

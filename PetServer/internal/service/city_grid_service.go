@@ -143,8 +143,8 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 	if !cityGridValidCity(run.City) || !cityGridRunID.MatchString(run.RunID) || len(run.Points) < 2 || len(run.Points) > cityGridMaxPoints {
 		return model.CityGridSummary{}, ErrCityGridInvalid
 	}
-	cells := make([]model.CityGridCoordinate, 0, len(run.Points))
-	seen := make(map[model.CityGridCoordinate]bool)
+	claims := make([]model.CityGridClaim, 0, len(run.Points))
+	claimIndex := make(map[model.CityGridCoordinate]int)
 	var tracking cityGridTracking
 	tracking.city = run.City
 	var distance float64
@@ -177,12 +177,17 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 		distance += meters
 		duration += elapsed
 		movingDuration += movingElapsed
-		if cell != nil && !seen[*cell] {
-			seen[*cell] = true
-			cells = append(cells, *cell)
+		if cell != nil {
+			claim := model.CityGridClaim{CityGridCoordinate: *cell, QualifiedAtMS: tracking.qualifiedAt}
+			if index, ok := claimIndex[*cell]; ok {
+				claims[index] = claim
+			} else {
+				claimIndex[*cell] = len(claims)
+				claims = append(claims, claim)
+			}
 		}
 	}
-	if (distance < 1 && len(cells) == 0) || duration > (4*time.Hour).Milliseconds() {
+	if (distance < 1 && len(claims) == 0) || duration > (4*time.Hour).Milliseconds() {
 		return model.CityGridSummary{}, fmt.Errorf("%w：轨迹里程或用时超出范围", ErrCityGridInvalid)
 	}
 	last := run.Points[len(run.Points)-1]
@@ -195,7 +200,7 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 		return model.CityGridSummary{}, err
 	}
 	hash := sha256.Sum256(encoded)
-	return s.store.SettleRun(ctx, playerID, hash[:], cells, cityGridCellOfCity(run.City, last.Latitude, last.Longitude), model.CityGridSummary{
+	return s.store.SettleRun(ctx, playerID, hash[:], claims, cityGridCellOfCity(run.City, last.Latitude, last.Longitude), model.CityGridSummary{
 		RunID: run.RunID, City: run.City, Distance: int(math.Round(distance)), DurationMS: duration,
 		MovingDurationMS: movingDuration, SettledAtMS: now.UnixMilli(),
 	})
@@ -242,6 +247,20 @@ func (s *CityGridService) Leaderboard(ctx context.Context, city string, limit in
 		return nil, ErrCityGridInvalid
 	}
 	return s.store.Leaderboard(ctx, city, limit)
+}
+
+func (s *CityGridService) TerritoryLeaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
+	if !cityGridValidCity(city) || limit < 1 || limit > 100 {
+		return nil, ErrCityGridInvalid
+	}
+	return s.store.TerritoryLeaderboard(ctx, city, limit)
+}
+
+func (s *CityGridService) SeasonStatus(ctx context.Context, city string, playerID int64, limit int, selected ...int64) (model.CityGridSeasonStatus, error) {
+	if !cityGridValidCity(city) {
+		return model.CityGridSeasonStatus{}, ErrCityGridInvalid
+	}
+	return s.store.SeasonStatus(ctx, city, playerID, limit, selected...)
 }
 
 func (s *CityGridService) CountTerritory(ctx context.Context, city string, playerID int64) (int, error) {

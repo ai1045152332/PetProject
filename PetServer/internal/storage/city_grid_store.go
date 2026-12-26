@@ -21,7 +21,8 @@ var (
 )
 
 type CityGridStore struct {
-	db *sql.DB
+	db  *sql.DB
+	now func() time.Time
 }
 
 const cityGridSchema = `
@@ -104,7 +105,7 @@ func NewCityGridStore(path string) (*CityGridStore, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &CityGridStore{db: db}, nil
+	return &CityGridStore{db: db, now: time.Now}, nil
 }
 
 func (s *CityGridStore) Close() error { return s.db.Close() }
@@ -157,7 +158,7 @@ func (s *CityGridStore) SessionPlayer(ctx context.Context, tokenHash []byte, now
 }
 
 // SettleRun 保存格子归属和结算回执。重复提交返回原回执，且不会重新抢占格子。
-func (s *CityGridStore) SettleRun(ctx context.Context, playerID int64, requestHash []byte, cells []model.CityGridCoordinate,
+func (s *CityGridStore) SettleRun(ctx context.Context, playerID int64, requestHash []byte, claims []model.CityGridClaim,
 	center model.CityGridCoordinate, summary model.CityGridSummary) (model.CityGridSummary, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -176,8 +177,15 @@ func (s *CityGridStore) SettleRun(ctx context.Context, playerID int64, requestHa
 	if !errors.Is(err, sql.ErrNoRows) {
 		return model.CityGridSummary{}, err
 	}
-	for _, cell := range cells {
-		if _, err := recordRunCell(ctx, tx, playerID, summary.RunID, summary.City, cell, summary.SettledAtMS); err != nil {
+	season, err := advanceCityGridSeason(ctx, tx, s.now().UnixMilli())
+	if err != nil {
+		return model.CityGridSummary{}, err
+	}
+	for _, claim := range claims {
+		if _, err := recordRunCell(ctx, tx, playerID, summary.RunID, summary.City, claim.CityGridCoordinate, summary.SettledAtMS); err != nil {
+			return model.CityGridSummary{}, err
+		}
+		if err := recordCityGridSeasonClaim(ctx, tx, season, playerID, summary.City, claim); err != nil {
 			return model.CityGridSummary{}, err
 		}
 	}
@@ -313,9 +321,34 @@ func (s *CityGridStore) NearbyCells(ctx context.Context, city string, center mod
 }
 
 func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT ranks.player_id, ranks.cells, COALESCE(profiles.nickname, ''),
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := advanceCityGridSeason(ctx, tx, s.now().UnixMilli()); err != nil {
+		return nil, err
+	}
+	ranks, err := queryCityGridLeaderboard(ctx, tx, "cgr_season_cells", city, limit)
+	if err != nil {
+		return nil, err
+	}
+	return ranks, tx.Commit()
+}
+
+func (s *CityGridStore) TerritoryLeaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
+	return queryCityGridLeaderboard(ctx, s.db, "cgr_cells", city, limit)
+}
+
+type cityGridRankQuerier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+// table names are the fixed storage tables selected by the two leaderboard methods.
+func queryCityGridLeaderboard(ctx context.Context, db cityGridRankQuerier, table, city string, limit int) ([]model.CityGridRank, error) {
+	rows, err := db.QueryContext(ctx, `SELECT ranks.player_id, ranks.cells, COALESCE(profiles.nickname, ''),
 		COALESCE(profiles.avatar_version, 0), prefs.color_index
-		FROM (SELECT player_id, count(*) AS cells FROM cgr_cells WHERE city = ?
+		FROM (SELECT player_id, count(*) AS cells FROM `+table+` WHERE city = ?
 			GROUP BY player_id ORDER BY cells DESC, player_id LIMIT ?) AS ranks
 		LEFT JOIN cgr_profiles AS profiles ON profiles.player_id = ranks.player_id
 		LEFT JOIN cgr_preferences AS prefs ON prefs.player_id = ranks.player_id
@@ -323,6 +356,10 @@ func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int)
 	if err != nil {
 		return nil, err
 	}
+	return readCityGridRanks(rows)
+}
+
+func readCityGridRanks(rows *sql.Rows) ([]model.CityGridRank, error) {
 	defer rows.Close()
 	ranks := make([]model.CityGridRank, 0)
 	for rows.Next() {
@@ -395,14 +432,22 @@ func (s *CityGridStore) RedeemInvite(ctx context.Context, inviteeID int64, token
 }
 
 func (s *CityGridStore) FriendLeaderboard(ctx context.Context, viewerID int64, city string, limit int) ([]model.CityGridRank, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT members.player_id, COUNT(cells.row) AS cell_count,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := advanceCityGridSeason(ctx, tx, s.now().UnixMilli()); err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT members.player_id, COUNT(cells.row) AS cell_count,
 		COALESCE(profiles.nickname, ''), COALESCE(profiles.avatar_version, 0), prefs.color_index
 		FROM (
 			SELECT ? AS player_id
 			UNION
 			SELECT friend_id FROM cgr_friends WHERE player_id = ?
 		) AS members
-		LEFT JOIN cgr_cells AS cells ON cells.city = ? AND cells.player_id = members.player_id
+		JOIN cgr_season_cells AS cells ON cells.city = ? AND cells.player_id = members.player_id
 		LEFT JOIN cgr_profiles AS profiles ON profiles.player_id = members.player_id
 		LEFT JOIN cgr_preferences AS prefs ON prefs.player_id = members.player_id
 		GROUP BY members.player_id
@@ -411,26 +456,11 @@ func (s *CityGridStore) FriendLeaderboard(ctx context.Context, viewerID int64, c
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	ranks := make([]model.CityGridRank, 0)
-	for rows.Next() {
-		var rank model.CityGridRank
-		var colorIndex sql.NullInt64
-		if err := rows.Scan(&rank.PlayerID, &rank.Cells, &rank.Name, &rank.AvatarVersion, &colorIndex); err != nil {
-			return nil, err
-		}
-		if colorIndex.Valid {
-			value := int(colorIndex.Int64)
-			rank.ColorIndex = &value
-		}
-		rank.Rank = len(ranks) + 1
-		if rank.Name == "" {
-			rank.Name = defaultCityGridNickname(rank.PlayerID)
-		}
-		rank.Area = rank.Cells * model.CityGridCellArea
-		ranks = append(ranks, rank)
+	ranks, err := readCityGridRanks(rows)
+	if err != nil {
+		return nil, err
 	}
-	return ranks, rows.Err()
+	return ranks, tx.Commit()
 }
 
 func (s *CityGridStore) SaveProfile(ctx context.Context, playerID int64, nickname string, avatar []byte) (int64, error) {

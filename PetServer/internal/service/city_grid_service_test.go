@@ -63,6 +63,19 @@ func TestCityGridInviteAddsFriendToLeaderboard(t *testing.T) {
 	inviterID := createPlayer("inviter")
 	inviteeID := createPlayer("invitee")
 	outsiderID := createPlayer("outsider")
+	start := time.Now().Add(-time.Minute)
+	if err := store.AdvanceSeason(ctx, start); err != nil {
+		t.Fatal(err)
+	}
+	for _, playerID := range []int64{inviterID, outsiderID} {
+		claim := model.CityGridClaim{QualifiedAtMS: start.Add(time.Second).UnixMilli()}
+		if _, err := store.SettleRun(ctx, playerID, []byte("qualifying-run"), []model.CityGridClaim{claim},
+			model.CityGridCoordinate{}, model.CityGridSummary{
+				RunID: "qualifying-run", City: model.CityGridBeijing, SettledAtMS: time.Now().UnixMilli(),
+			}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	svc := NewCityGridService(store, "app", "secret")
 	invite, err := svc.CreateInvite(ctx, inviterID)
@@ -81,7 +94,7 @@ func TestCityGridInviteAddsFriendToLeaderboard(t *testing.T) {
 	for _, rank := range ranks {
 		found[rank.PlayerID] = true
 	}
-	if len(ranks) != 2 || !found[inviterID] || !found[inviteeID] || found[outsiderID] {
+	if len(ranks) != 1 || !found[inviterID] || found[inviteeID] || found[outsiderID] {
 		t.Fatalf("friend leaderboard = %+v", ranks)
 	}
 	if _, err := svc.AcceptInvite(ctx, inviteeID, invite.Token); err != nil {
@@ -306,6 +319,9 @@ func TestCityGridSupportsOtherCities(t *testing.T) {
 	const longitude = 121.4737
 	accuracy := 5.0
 	firstAt := now.Add(-time.Minute).UnixMilli()
+	if err := store.AdvanceSeason(ctx, time.UnixMilli(firstAt)); err != nil {
+		t.Fatal(err)
+	}
 	point := func(offset int64) model.CityGridPoint {
 		return model.CityGridPoint{
 			Latitude: latitude, Longitude: longitude, TimestampMS: firstAt + offset, Accuracy: &accuracy,

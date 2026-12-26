@@ -4,10 +4,12 @@
       <view class="map-area">
         <map
           wx:if="{{showNativeMap}}"
+          id="city-map"
           class="map"
           latitude="{{latitude}}"
           longitude="{{longitude}}"
           scale="{{scale}}"
+          min-scale="{{minMapScale}}"
           polygons="{{polygons}}"
           polylines="{{polylines}}"
           markers="{{mapMarkers}}"
@@ -25,9 +27,9 @@
               <image class="view-avatar-image" src="{{item.avatarUrl}}" mode="aspectFill"></image>
             </view>
           </view>
-          <view wx:if="{{positionKnown && tab === 'run'}}" class="runner" style="background:{{myColor}}"></view>
+          <view wx:if="{{positionKnown}}" class="runner" style="background:{{myColor}}"></view>
         </block>
-        <picker class="city-picker" mode="region" value="{{region}}" bindchange="chooseCity" disabled="{{testMode}}">
+        <picker class="city-picker" mode="multiSelector" range="{{cityPickerRange}}" value="{{cityPickerValue}}" bindcolumnchange="onCityColumnChange" bindchange="chooseCity" disabled="{{testMode || tracking}}">
           <view class="city-pill"><view class="dot"></view><text>{{cityName}}</text></view>
         </picker>
         <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
@@ -70,7 +72,7 @@
 
           <view wx:if="{{tab === 'run'}}" class="pane">
             <view class="actions">
-              <button class="btn btn-primary" bindtap="toggleRun">{{runBtnText}}</button>
+              <button class="btn btn-primary" bindtap="toggleRun" disabled="{{!testMode && outsideCity && !tracking && !canDiscardRun && runBtnText !== '查看结果'}}">{{runBtnText}}</button>
               <button wx:if="{{canFinish && !tracking}}" class="btn btn-soft" bindtap="endRun">结算</button>
               <button wx:if="{{testMode}}" class="btn btn-soft" bindtap="rivalGrab">模拟对手</button>
             </view>
@@ -89,6 +91,7 @@
             </view>
             <view wx:if="{{canDiscardRun}}" class="hint" bindtap="discardPendingRun">清除待上传战绩</view>
             <view wx:if="{{mapStatus}}" class="hint">{{mapStatus}}</view>
+            <view wx:if="{{!testMode && outsideCity}}" class="hint">当前位置不在{{cityName}}，可以查看榜单，暂不能占地。</view>
             <view class="hint">{{testMode ? '使用模拟路线与本地测试存档。' : '在所选城市，散步时也能占地。'}}</view>
           </view>
 

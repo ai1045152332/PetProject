@@ -73,6 +73,9 @@ func (c *CityGridController) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session, err := c.svc.Login(r.Context(), req.Code)
+	if err == nil {
+		session.AvatarURL = cityGridAvatarURL(session.PlayerID, session.AvatarVersion)
+	}
 	writeCityGridResult(w, session, err)
 }
 
@@ -95,7 +98,7 @@ func (c *CityGridController) reportCells(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var report model.CityGridCellReport
-	if !decodeCityGridRequest(w, r, 64<<10, &report) {
+	if !decodeCityGridRequest(w, r, 1<<20, &report) {
 		return
 	}
 	result, err := c.svc.ReportCells(r.Context(), playerID, report)

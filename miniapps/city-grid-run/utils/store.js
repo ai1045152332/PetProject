@@ -60,10 +60,12 @@ function getRuns(testMode) {
   return readStore(storageKey(KEY_RUNS, testMode)) || [];
 }
 
-function latestRun(testMode, playerId) {
+function latestRun(testMode, playerId, city) {
   const runs = getRuns(testMode);
   if (testMode) return runs[0];
-  if (playerId) return runs.find(run => run.playerId === playerId);
+  if (playerId) {
+    return runs.find(run => run.playerId === playerId && (!city || (run.city || 'beijing') === city));
+  }
 }
 
 function saveSyncedRun(summary) {

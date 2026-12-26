@@ -1,8 +1,11 @@
 // 北京全域 100m×100m 网格（GCJ-02）
 // 格号按坐标实时计算，不预生成 164 万格；数据库只存被占领的格。
 
+const cities = require('./cities.js');
+
 let CITY = 'beijing';
 let cityName = '北京市';
+let currentCity = cities.findCity('beijing') || { code: 'beijing', name: '北京市', lat: 39.9042, lng: 116.4074, radiusKm: 110 };
 const ORIGIN = { lat: 39.9042, lng: 116.4074 }; // 北京沿用历史原点，其他城市共用全国网格
 const M_PER_DEG_LAT = 111320;
 const CELL_METERS = 100;
@@ -14,12 +17,14 @@ const api = {};
 
 function useCity(city) {
   const code = city && city.code ? String(city.code) : 'beijing';
-  const legacyBeijing = code === 'beijing' || code === '110000';
+  const canonicalCode = code === '110000' ? 'beijing' : code;
+  const legacyBeijing = canonicalCode === 'beijing';
+  currentCity = cities.findCity(canonicalCode) || Object.assign({}, currentCity, city || {}, { code: canonicalCode });
   const originLat = legacyBeijing ? 39.9042 : 35;
   const originLng = legacyBeijing ? 116.4074 : 105;
   const referenceLat = legacyBeijing ? originLat : 35;
   CITY = legacyBeijing ? 'beijing' : code;
-  cityName = city && city.name ? city.name : (legacyBeijing ? '北京市' : CITY);
+  cityName = currentCity.name || (legacyBeijing ? '北京市' : CITY);
   ORIGIN.lat = originLat;
   ORIGIN.lng = originLng;
   M_PER_DEG_LNG = 111320 * Math.cos(referenceLat * Math.PI / 180);
@@ -32,7 +37,7 @@ function useCity(city) {
   api.LNG_STEP = LNG_STEP;
 }
 
-function getCity() { return { code: CITY, name: cityName }; }
+function getCity() { return currentCity; }
 
 function formatArea(areaM2) {
   let value, unit;
@@ -109,8 +114,7 @@ function inCity(position) {
     return position.latitude >= 39.4 && position.latitude <= 41.1 &&
       position.longitude >= 115.4 && position.longitude <= 117.6;
   }
-  return position.latitude >= 18 && position.latitude <= 54 &&
-    position.longitude >= 73 && position.longitude <= 135;
+  return cities.contains(currentCity, position);
 }
 
 // 根据地图缩放级别估算视野行列范围；scale 16 约 1km×1km，scale 15 约 2km×2km

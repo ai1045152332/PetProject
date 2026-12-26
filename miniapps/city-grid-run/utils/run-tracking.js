@@ -9,6 +9,8 @@ const MIN_SPEED_WINDOW_MS = 3000;
 const MAX_SPEED_MPS = 5;
 const MAX_STEP_SPEED_MPS = 12;
 const MIN_MOVEMENT_METERS = 5;
+const MIN_MOVING_SPEED_MPS = 0.4;
+const ANCHOR_RESET_METERS = 2;
 
 class RunTracking {
   constructor() {
@@ -18,6 +20,7 @@ class RunTracking {
   reset() {
     this.speedSamples = [];
     this.distanceAnchor = null;
+    this.anchorMovingMs = 0;
     this.cell = null;
     this.cellSince = 0;
   }
@@ -42,7 +45,6 @@ class RunTracking {
     }
 
     const stepDistance = grid.distanceMeters(previous, point);
-    const movingMs = stepDistance >= 0.5 ? gap : 0;
     const windowStart = point.timestampMs - SPEED_WINDOW_MS;
     while (this.speedSamples.length > 1 && this.speedSamples[1].timestampMs <= windowStart) {
       this.speedSamples.shift();
@@ -55,6 +57,7 @@ class RunTracking {
          grid.distanceMeters(anchor, point) * 1000 > MAX_SPEED_MPS * windowMs)) {
       this.cell = null;
       this.distanceAnchor = point;
+      this.anchorMovingMs = 0;
       return { movingMs: 0, blocked: '移动过快，当前格子计时已重置' };
     }
 
@@ -62,9 +65,19 @@ class RunTracking {
       this.cell = cell;
       this.cellSince = point.timestampMs;
     }
+    if (stepDistance * 1000 >= MIN_MOVING_SPEED_MPS * gap) {
+      this.anchorMovingMs += gap;
+    }
     const movement = grid.distanceMeters(this.distanceAnchor, point);
     const distance = movement >= MIN_MOVEMENT_METERS ? movement : 0;
-    if (distance) this.distanceAnchor = point;
+    let movingMs = 0;
+    if (distance) {
+      this.distanceAnchor = point;
+      movingMs = this.anchorMovingMs > 0 ? this.anchorMovingMs : gap;
+      this.anchorMovingMs = 0;
+    } else if (movement < ANCHOR_RESET_METERS) {
+      this.anchorMovingMs = 0;
+    }
     return {
       durationMs: gap,
       distance,

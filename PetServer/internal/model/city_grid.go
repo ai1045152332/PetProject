@@ -24,16 +24,17 @@ type CityGridCoordinate struct {
 }
 
 type CityGridCellReport struct {
-	RunID string               `json:"runId"`
-	City  string               `json:"city"`
-	Cells []CityGridCoordinate `json:"cells"`
+	RunID  string          `json:"runId"`
+	City   string          `json:"city"`
+	Points []CityGridPoint `json:"points"`
 }
 
 type CityGridCellReportResult struct {
-	RunID      string `json:"runId"`
-	NewCells   int    `json:"newCells"`
-	TotalCells int    `json:"totalCells"`
-	Area       int    `json:"area"`
+	RunID         string               `json:"runId"`
+	NewCells      int                  `json:"newCells"`
+	TotalCells    int                  `json:"totalCells"`
+	Area          int                  `json:"area"`
+	ReportedCells []CityGridCoordinate `json:"reportedCells,omitempty"`
 }
 
 type CityGridCell struct {
@@ -80,7 +81,10 @@ type CityGridRank struct {
 }
 
 type CityGridSession struct {
-	PlayerID    int64  `json:"playerId"`
-	Token       string `json:"token"`
-	ExpiresAtMS int64  `json:"expiresAtMs"`
+	PlayerID      int64  `json:"playerId"`
+	Token         string `json:"token"`
+	ExpiresAtMS   int64  `json:"expiresAtMs"`
+	Nickname      string `json:"nickname,omitempty"`
+	AvatarURL     string `json:"avatarUrl,omitempty"`
+	AvatarVersion int64  `json:"-"`
 }

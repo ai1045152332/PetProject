@@ -679,7 +679,7 @@
     try {
       map = new TMap.Map('map', {
         center: new TMap.LatLng(center.lat, center.lng),
-        zoom: 16, pitch: 0, rotation: 0, showControl: true
+        zoom: 16, minZoom: 14, maxZoom: 20, pitch: 0, rotation: 0, showControl: true
       });
       createLayers();
       map.on('regionchange', render);
@@ -702,7 +702,7 @@
     gridLayer.setGeometries(gridEdges(c, map.getZoom() >= 16).map(function(edge, index){
       return { id:'edge'+index, styleId:edge.style, paths:edge.points.map(function(pt){ return new TMap.LatLng(pt.lat, pt.lng); }) };
     }));
-    runnerLayer.setGeometries(activeTab === 'run' ? [{ id:'runner', styleId:'me', position: new TMap.LatLng(runner.lat, runner.lng) }] : []);
+    runnerLayer.setGeometries([{ id:'runner', styleId:'me', position: new TMap.LatLng(runner.lat, runner.lng) }]);
     avatarLayer.setGeometries(visibleAvatars().map(function(cluster, index){
       return { id:'avatar' + index, styleId:cluster.owner, position: new TMap.LatLng(cluster.lat, cluster.lng) };
     }));
@@ -781,12 +781,10 @@
       fctx.lineWidth = 3;
       fctx.stroke();
     });
-    if (activeTab === 'run'){
-      var me = project(runner, w, h, ppm);
-      fctx.beginPath(); fctx.arc(me.x, me.y, 9, 0, Math.PI*2);
-      fctx.fillStyle = byId.me.color; fctx.fill();
-      fctx.lineWidth = 3; fctx.strokeStyle = '#fff'; fctx.stroke();
-    }
+    var me = project(runner, w, h, ppm);
+    fctx.beginPath(); fctx.arc(me.x, me.y, 9, 0, Math.PI*2);
+    fctx.fillStyle = byId.me.color; fctx.fill();
+    fctx.lineWidth = 3; fctx.strokeStyle = '#fff'; fctx.stroke();
   }
   function render(){
     if (useFallback) renderFallback(); else renderTMap();

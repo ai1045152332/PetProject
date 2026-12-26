@@ -135,13 +135,28 @@ func TestCityGridPeriodicReportsDoNotRepeatClaims(t *testing.T) {
 		},
 	}
 	svc := NewCityGridService(store, "app", "secret")
+	tooShort := model.CityGridCellReport{
+		RunID: run.RunID,
+		City:  run.City,
+		Points: []model.CityGridPoint{
+			point(0, 0, firstAt),
+			point(0, 0, firstAt+10000),
+		},
+	}
+	if rejected, err := svc.ReportCells(ctx, playerID, tooShort); err != nil || rejected.NewCells != 0 || len(rejected.ReportedCells) != 0 {
+		t.Fatalf("short dwell report = %+v, %v", rejected, err)
+	}
 	report := model.CityGridCellReport{
 		RunID: run.RunID,
 		City:  run.City,
-		Cells: []model.CityGridCoordinate{{Row: 0, Col: 0}},
+		Points: []model.CityGridPoint{
+			point(0, 0, firstAt),
+			point(0, 0, firstAt+10000),
+			point(0, 0, firstAt+20000),
+		},
 	}
 	reported, err := svc.ReportCells(ctx, playerID, report)
-	if err != nil || reported.NewCells != 1 || reported.TotalCells != 1 {
+	if err != nil || reported.NewCells != 1 || reported.TotalCells != 1 || len(reported.ReportedCells) != 1 {
 		t.Fatalf("first report = %+v, %v", reported, err)
 	}
 	reported, err = svc.ReportCells(ctx, playerID, report)
@@ -151,7 +166,11 @@ func TestCityGridPeriodicReportsDoNotRepeatClaims(t *testing.T) {
 	if _, err := svc.ReportCells(ctx, rivalID, model.CityGridCellReport{
 		RunID: "rival-run-1",
 		City:  model.CityGridBeijing,
-		Cells: []model.CityGridCoordinate{{Row: 0, Col: 0}},
+		Points: []model.CityGridPoint{
+			point(0, 0, firstAt+25000),
+			point(0, 0, firstAt+35000),
+			point(0, 0, firstAt+45000),
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -212,9 +231,11 @@ func TestCityGridPaceUsesMovingDuration(t *testing.T) {
 		City:  model.CityGridBeijing,
 		Points: []model.CityGridPoint{
 			east(0, 0),
-			east(0, 8000),
-			east(0, 16000),
+			east(1.5, 8000),
+			east(0.2, 16000),
 			east(0, 24000),
+			east(3, 27000),
+			east(6, 30000),
 			east(20, 32000),
 			east(40, 40000),
 			east(60, 48000),
@@ -227,6 +248,43 @@ func TestCityGridPaceUsesMovingDuration(t *testing.T) {
 	}
 	if summary.Distance != 100 || summary.DurationMS != 64000 || summary.MovingDurationMS != 40000 {
 		t.Fatalf("pace summary = %+v", summary)
+	}
+}
+
+func TestCityGridTrackingKeepsBeijingGridAfterAccuracyReset(t *testing.T) {
+	store, err := storage.NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Now()
+	hash := sha256.Sum256([]byte("beijing-reset-player"))
+	playerID, err := store.CreateSession(ctx, "beijing-reset-player", hash[:], now.UnixMilli(), now.Add(time.Hour).UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	accurate, inaccurate := 8.0, 80.0
+	firstAt := now.Add(-time.Minute).UnixMilli()
+	lat, lng := 39.9038, 116.4076
+	svc := NewCityGridService(store, "app", "secret")
+	summary, err := svc.SettleRun(ctx, playerID, model.CityGridRun{
+		RunID: "beijing-reset-1",
+		City:  model.CityGridBeijing,
+		Points: []model.CityGridPoint{
+			{Latitude: lat, Longitude: lng, TimestampMS: firstAt, Accuracy: &inaccurate},
+			{Latitude: lat, Longitude: lng, TimestampMS: firstAt + 5000, Accuracy: &accurate},
+			{Latitude: lat, Longitude: lng, TimestampMS: firstAt + 15000, Accuracy: &accurate},
+			{Latitude: lat, Longitude: lng, TimestampMS: firstAt + 25000, Accuracy: &accurate},
+		},
+	})
+	if err != nil || summary.NewCells != 1 {
+		t.Fatalf("settlement = %+v, %v", summary, err)
+	}
+	want := cityGridCellOfCity(model.CityGridBeijing, lat, lng)
+	cells, err := svc.NearbyCells(ctx, model.CityGridBeijing, lat, lng, 3)
+	if err != nil || len(cells) != 1 || cells[0].Row != want.Row || cells[0].Col != want.Col {
+		t.Fatalf("cells after accuracy reset = %+v, want %+v, err = %v", cells, want, err)
 	}
 }
 
@@ -276,5 +334,8 @@ func TestCityGridSupportsOtherCities(t *testing.T) {
 	}
 	if _, err := svc.Leaderboard(ctx, "unknown", 10); !errors.Is(err, ErrCityGridInvalid) {
 		t.Fatalf("unsupported city error = %v", err)
+	}
+	if _, err := svc.NearbyCells(ctx, city, 39.9042, 116.4074, 10); !errors.Is(err, ErrCityGridInvalid) {
+		t.Fatalf("out-of-city location error = %v", err)
 	}
 }

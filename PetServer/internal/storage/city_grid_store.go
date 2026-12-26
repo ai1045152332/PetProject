@@ -231,15 +231,15 @@ func recordRunCell(ctx context.Context, tx *sql.Tx, playerID int64, runID, city 
 	return err == nil, err
 }
 
-func (s *CityGridStore) ReportCells(ctx context.Context, playerID int64, report model.CityGridCellReport, nowMS int64) (model.CityGridCellReportResult, error) {
+func (s *CityGridStore) ReportCells(ctx context.Context, playerID int64, runID, city string, cells []model.CityGridCoordinate, nowMS int64) (model.CityGridCellReportResult, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.CityGridCellReportResult{}, err
 	}
 	defer tx.Rollback()
-	result := model.CityGridCellReportResult{RunID: report.RunID}
+	result := model.CityGridCellReportResult{RunID: runID, ReportedCells: cells}
 	var settled int
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM cgr_runs WHERE player_id = ? AND run_id = ?`, playerID, report.RunID).Scan(&settled)
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM cgr_runs WHERE player_id = ? AND run_id = ?`, playerID, runID).Scan(&settled)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return model.CityGridCellReportResult{}, err
 	}
@@ -247,8 +247,8 @@ func (s *CityGridStore) ReportCells(ctx context.Context, playerID int64, report 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM cgr_run_cells WHERE reported_ms < ?`, nowMS-(24*time.Hour).Milliseconds()); err != nil {
 			return model.CityGridCellReportResult{}, err
 		}
-		for _, cell := range report.Cells {
-			changed, err := recordRunCell(ctx, tx, playerID, report.RunID, report.City, cell, nowMS)
+		for _, cell := range cells {
+			changed, err := recordRunCell(ctx, tx, playerID, runID, city, cell, nowMS)
 			if err != nil {
 				return model.CityGridCellReportResult{}, err
 			}
@@ -258,7 +258,7 @@ func (s *CityGridStore) ReportCells(ctx context.Context, playerID int64, report 
 		}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM cgr_cells WHERE city = ? AND player_id = ?`,
-		report.City, playerID).Scan(&result.TotalCells); err != nil {
+		city, playerID).Scan(&result.TotalCells); err != nil {
 		return model.CityGridCellReportResult{}, err
 	}
 	result.Area = result.TotalCells * model.CityGridCellArea
@@ -429,6 +429,17 @@ func (s *CityGridStore) SaveProfile(ctx context.Context, playerID int64, nicknam
 		avatar_version = cgr_profiles.avatar_version + excluded.avatar_version
 		RETURNING avatar_version`, playerID, nickname, avatarData, avatarData).Scan(&version)
 	return version, err
+}
+
+func (s *CityGridStore) Profile(ctx context.Context, playerID int64) (string, int64, error) {
+	var nickname string
+	var version int64
+	err := s.db.QueryRowContext(ctx, `SELECT nickname, avatar_version FROM cgr_profiles WHERE player_id = ?`, playerID).
+		Scan(&nickname, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, nil
+	}
+	return nickname, version, err
 }
 
 func (s *CityGridStore) Avatar(ctx context.Context, playerID int64) ([]byte, error) {

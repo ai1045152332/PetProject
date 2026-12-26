@@ -17,7 +17,7 @@ Page({
     const profile = store.getProfile(testMode);
     const lastRun = app.globalData.lastRun;
     const match = !fromHistory && lastRun && lastRun.testMode === testMode && (testMode || lastRun.playerId === profile.playerId);
-    this.run = match ? lastRun : store.latestRun(testMode, profile.playerId);
+    this.run = match ? lastRun : store.latestRun(testMode, profile.playerId, grid.getCity().code);
     const raw = this.run || {
       time: '', newCells: 0, distance: 0, totalCells: 0, area: 0, nearbyRate: 0
     };

@@ -6,18 +6,22 @@ const store = require('../../utils/store.js');
 const mock = require('../../utils/mock.js');
 const config = require('../../utils/config.js');
 const api = require('../../utils/api.js');
+const cities = require('../../utils/cities.js');
 const { RunTracking, MAX_GAP_MS } = require('../../utils/run-tracking.js');
 
 const MAX_RUN_POINTS = 5000;
 const MAX_RUN_SECONDS = 4 * 60 * 60;
 const CELL_REPORT_INTERVAL_MS = 15000;
-const MAX_REPORT_CELLS = 512;
+const MIN_MAP_SCALE = 14;
+const LOCATE_MAP_SCALE = 16;
+const initialCityPicker = cities.pickerState('beijing');
 
 Page({
   data: {
     latitude: grid.ORIGIN.lat,
     longitude: grid.ORIGIN.lng,
     scale: 16,
+    minMapScale: MIN_MAP_SCALE,
     polygons: [],
     polylines: [],
     distance: 0,
@@ -26,7 +30,11 @@ Page({
     pace: '--',
     nearbyRate: 0,
     cityName: '北京市',
-    region: ['北京市', '北京市', '东城区'],
+    cityIndex: 0,
+    cityPickerRange: initialCityPicker.range,
+    cityPickerValue: initialCityPicker.value,
+    currentInCity: false,
+    outsideCity: false,
     testMode: false,
     positionKnown: false,
     canFinish: false,
@@ -85,13 +93,19 @@ Page({
   initRun(testMode, startSimulation = true) {
     this.modeVersion = (this.modeVersion || 0) + 1;
     const account = store.getProfile(false);
-    grid.useCity({ code: account.city || 'beijing', name: account.cityName || '北京市' });
+    if (testMode) {
+      grid.useCity({ code: 'beijing', name: '北京市' });
+    } else {
+      grid.useCity({ code: account.city || 'beijing', name: account.cityName || '北京市' });
+    }
     if (!this.lastRealPosition && Number.isFinite(account.lastLatitude) && Number.isFinite(account.lastLongitude)) {
       this.lastRealPosition = { latitude: account.lastLatitude, longitude: account.lastLongitude };
     }
-    const region = account.province && account.cityName
-      ? [account.province, account.cityName, account.district || '']
-      : ['北京市', '北京市', '东城区'];
+    const selectedCity = grid.getCity();
+    const cityPicker = cities.pickerState(selectedCity.code);
+    const hasSavedPos = !testMode && !!this.lastRealPosition;
+    const savedInCity = hasSavedPos && grid.inCity(this.lastRealPosition);
+    const outsideCity = hasSavedPos && !savedInCity;
     this.cells = testMode ? store.getCells(true) : {};
     this.runPoints = [];
     this.serverCells = {};
@@ -116,6 +130,8 @@ Page({
     this.reportedCellKeys = {};
     this.unreportedCells = {};
     this.cellReportInFlight = null;
+    this.currentCellStartIdx = 0;
+    this.keepCityCenter = false;
     this.distance = 0;
     this.newCells = 0;
     this.elapsed = 0;
@@ -123,17 +139,19 @@ Page({
     this.runTracking = new RunTracking();
     this.completedDwell = false;
     this.lastPoint = null;
-    this.runPosition = testMode ? null : (this.lastRealPosition || null);
+    this.runPosition = testMode ? null : (savedInCity ? this.lastRealPosition : null);
     this.stopTracking = null;
     this.summary = null;
     this.mockRoute = testMode ? loc.createMockRoute(loc.MOCK_START) : null;
-    this.center = testMode ? loc.MOCK_START : (this.runPosition || { latitude: grid.ORIGIN.lat, longitude: grid.ORIGIN.lng });
+    this.center = testMode ? loc.MOCK_START : (savedInCity ? this.lastRealPosition : { latitude: selectedCity.lat, longitude: selectedCity.lng });
     this.scale = 16;
     const profile = store.getProfile(testMode);
     const needLogin = !testMode && !api.hasAuth();
     this.setData({
       testMode, positionKnown: !testMode && !!this.runPosition, canFinish: false, tracking: false,
-      cityName: grid.getCity().name, region,
+      cityName: selectedCity.name, cityIndex: cities.cityIndex(selectedCity.code),
+      cityPickerRange: cityPicker.range, cityPickerValue: cityPicker.value,
+      currentInCity: savedInCity, outsideCity,
       showNativeMap: supportsNativeMap(),
       rankStatus: '', friendRankStatus: '', friendNotice: '',
       mapStatus: '', canDiscardRun: false,
@@ -143,7 +161,9 @@ Page({
       showAvatarOnGrid: profile.showAvatarOnGrid === true,
       showColorPicker: false, colorChoices: colors.colorChoices(),
       mapMarkers: [], viewAvatars: [],
-      distance: 0, pace: '--', runBtnText: '开始占地', statusText: needLogin ? '正在登录微信' : '准备出发'
+      distance: 0, pace: '--',
+      runBtnText: outsideCity ? '当前城市不可占地' : '开始占地',
+      statusText: needLogin ? '正在登录微信' : (outsideCity ? '当前位置不在' + selectedCity.name + '，可查看榜单' : '准备出发')
     });
     this.refreshColor();
     this.refreshLatestResult();
@@ -201,6 +221,21 @@ Page({
     this.stopRun();
     this.initRun(!this.data.testMode, false);
   },
+  onCityColumnChange(e) {
+    const column = Number(e && e.detail && e.detail.column);
+    if (column !== 0) return;
+    const provinceIndex = Number(e.detail.value);
+    const province = cities.PROVINCES[provinceIndex];
+    if (!province) return;
+    const provinceCities = cities.citiesInProvince(province.code);
+    this.setData({
+      cityPickerRange: [
+        cities.PROVINCES.map(item => item.name),
+        provinceCities.map(city => city.name)
+      ],
+      cityPickerValue: [provinceIndex, 0]
+    });
+  },
   chooseCity(e) {
     if (this.data.testMode) {
       toast('切回真实模式后选择城市');
@@ -211,32 +246,47 @@ Page({
       return;
     }
     const values = (e && e.detail && e.detail.value) || [];
-    const codes = (e && e.detail && e.detail.code) || [];
-    const province = values[0] || '';
-    const name = values[1] || values[0] || '北京市';
-    const district = values[2] || '';
-    const rawCode = String(codes[1] || codes[0] || '110000');
-    const code = codes[0] === '110000' || rawCode === '110000' ? 'beijing' : rawCode;
-    if (!/^(beijing|\d{6})$/.test(code)) {
-      toast('暂不支持该地区');
-      return;
-    }
-    grid.useCity({ code, name });
-    store.saveProfile({ city: code, cityName: name, province, district }, false);
+    const province = cities.PROVINCES[Number(values[0])];
+    const provinceCities = province ? cities.citiesInProvince(province.code) : [];
+    const selected = provinceCities[Number(values[1])];
+    if (!selected) return;
+    const cityPicker = cities.pickerState(selected.code);
+    this.modeVersion = (this.modeVersion || 0) + 1;
+    this.rankLoading = false;
+    this.friendLoading = false;
+    this.territoryLoading = false;
+    grid.useCity(selected);
+    store.saveProfile({ city: selected.code, cityName: selected.name, citySelected: true }, false);
     this.cells = {};
     this.serverCells = {};
     this.serverPlayers = {};
     this.serverRanks = [];
     this.friendRanks = [];
     this.lastCellsRequest = null;
+    this.setShareArea(null);
+    this.scale = 16;
+    const hasPosition = !!this.lastRealPosition;
+    const inside = hasPosition && grid.inCity(this.lastRealPosition);
+    const outsideCity = hasPosition && !inside;
+    this.keepCityCenter = !inside;
+    this.center = inside ? this.lastRealPosition : { latitude: selected.lat, longitude: selected.lng };
+    this.runPosition = inside ? this.lastRealPosition : null;
     this.setData({
-      cityName: name,
-      region: [province || name, name, district],
+      cityName: selected.name,
+      cityIndex: cities.cityIndex(selected.code),
+      cityPickerRange: cityPicker.range,
+      cityPickerValue: cityPicker.value,
+      currentInCity: inside,
+      outsideCity,
+      positionKnown: inside,
+      runBtnText: outsideCity ? '当前城市不可占地' : '开始占地',
+      statusText: outsideCity ? '当前位置不在' + selected.name + '，可查看榜单' : '准备出发',
       rankBoard: { podium: [], rows: [] },
       rankStatus: '',
       friendRankStatus: '',
       friendNotice: ''
     });
+    this.refreshLatestResult();
     this.buildRender();
     if (!this.data.needLogin) {
       this.locateCurrent(false);
@@ -246,22 +296,60 @@ Page({
       if (this.data.tab === 'card') this.loadTerritory();
     }
   },
-  locateMe() { this.locateCurrent(true); },
+  locateMe() {
+    this.keepCityCenter = false;
+    this.locateCurrent(true);
+  },
   locateCurrent(notify) {
     const testMode = this.data.testMode;
     const version = this.modeVersion;
     const finish = (pos, fromGps) => {
       if (this.modeVersion !== version) return;
-      this.center = pos;
-      if (fromGps && !testMode) {
-        this.lastRealPosition = pos;
-        store.saveProfile({ lastLatitude: pos.latitude, lastLongitude: pos.longitude }, false);
-        if (!this.runPoints.length) this.runPosition = pos;
+      if (testMode) {
+        this.center = pos;
+        this.scale = Math.max(clampMapScale(this.scale), LOCATE_MAP_SCALE);
+        this.setData({ positionKnown: true });
+        this.buildRender(notify ? () => this.recenterNativeMap(pos) : undefined);
+        if (notify) toast('已定位到当前位置');
+        return;
       }
-      this.setData({ positionKnown: true });
-      this.buildRender();
-      if (!testMode) this.loadNearbyCells(notify);
-      if (notify) toast(fromGps ? '已定位到当前位置' : '已回到当前位置');
+      if (fromGps && !store.getProfile(false).citySelected) {
+        const nearest = cities.nearestCity(pos);
+        if (nearest) {
+          grid.useCity(nearest);
+          store.saveProfile({ city: nearest.code, cityName: nearest.name }, false);
+          const cityPicker = cities.pickerState(nearest.code);
+          this.setData({
+            cityName: nearest.name,
+            cityIndex: cities.cityIndex(nearest.code),
+            cityPickerRange: cityPicker.range,
+            cityPickerValue: cityPicker.value
+          });
+        }
+      }
+      this.lastRealPosition = pos;
+      store.saveProfile({ lastLatitude: pos.latitude, lastLongitude: pos.longitude }, false);
+      const selected = grid.getCity();
+      const inside = grid.inCity(pos);
+      const outsideCity = !inside;
+      if (!this.keepCityCenter && inside) this.center = pos;
+      if (!inside) this.center = { latitude: selected.lat, longitude: selected.lng };
+      if (!this.runPoints.length) this.runPosition = inside ? pos : null;
+      if (notify && inside) this.scale = Math.max(clampMapScale(this.scale), LOCATE_MAP_SCALE);
+      const mapCenter = this.center;
+      const updateMainStatus = !this.running && !this.summary && !this.pendingRun;
+      this.setData({
+        positionKnown: inside,
+        currentInCity: inside,
+        outsideCity,
+        ...(updateMainStatus ? {
+          runBtnText: inside ? '开始占地' : '当前城市不可占地',
+          statusText: inside ? '准备出发' : '当前位置不在' + selected.name + '，可查看榜单'
+        } : {})
+      });
+      this.buildRender(notify && inside ? () => this.recenterNativeMap(mapCenter) : undefined);
+      this.loadNearbyCells(notify);
+      if (notify) toast(inside ? '已定位到当前位置' : '当前位置不在' + selected.name);
     };
     if (testMode) {
       finish(this.runPosition || loc.MOCK_START, false);
@@ -379,7 +467,8 @@ Page({
   refreshLatestResult() {
     const { testMode, needLogin } = this.data;
     const profile = store.getProfile(testMode);
-    this.latestResult = !testMode && needLogin ? null : store.latestRun(testMode, profile.playerId);
+    const city = testMode ? null : grid.getCity().code;
+    this.latestResult = !testMode && needLogin ? null : store.latestRun(testMode, profile.playerId, city);
     const run = this.latestResult;
     this.setData({ latestResult: run ? {
       distance: run.distance >= 1000 ? (run.distance / 1000).toFixed(2) : run.distance,
@@ -549,7 +638,8 @@ Page({
       this.setData({ mapStatus: err.message });
     }
   },
-  buildRender() {
+  buildRender(afterRender) {
+    this.scale = clampMapScale(this.scale);
     const profile = store.getProfile(this.data.testMode);
     const cells = this.data.testMode ? this.cells : Object.assign({}, this.serverCells, this.cells);
     const serverPlayers = Object.values(this.serverPlayers || {});
@@ -588,7 +678,7 @@ Page({
       anchor: { x: 0.5, y: 0.5 },
       zIndex: 8
     }));
-    if (this.data.showNativeMap && this.data.positionKnown && this.data.tab === 'run' && position) {
+    if (this.data.showNativeMap && this.data.positionKnown && position) {
       mapMarkers.unshift({
         id: 0,
         latitude: position.latitude,
@@ -610,7 +700,7 @@ Page({
       myAreaDisplay: myArea === null ? null : grid.formatArea(myArea),
       gainAreaDisplay: grid.formatArea(this.newCells * grid.CELL_AREA_M2),
       nearbyRate: position && (this.data.testMode || grid.inCity(position)) ? calcNearbyRate(cells, position) : null
-    });
+    }, afterRender);
     if (this.data.testMode) {
       this.setShareArea(myArea);
       this.refreshRanks();
@@ -621,7 +711,10 @@ Page({
     if (this.shareArea != null) return this.shareArea;
     const rank = this.serverRanks.find(entry => entry.playerId === this.playerId);
     if (rank) return rank.area;
-    const latest = this.playerId && store.getRuns(false).find(run => run.playerId === this.playerId);
+    const currentCity = grid.getCity().code;
+    const latest = this.playerId && store.getRuns(false).find(run =>
+      run.playerId === this.playerId && (run.city || 'beijing') === currentCity
+    );
     return latest ? latest.area : null;
   },
   // 示意图沿用当前定位和地盘，横纵使用同一比例。
@@ -687,18 +780,27 @@ Page({
     this.authorizing = true;
     this.setData({ authorizing: true, statusText: '正在登录微信' });
     try {
-      const { playerId } = await api.login();
+      const { playerId, nickname, avatarUrl } = await api.login();
       if (version !== this.modeVersion) return;
       const previous = store.getProfile(false);
       if (previous.playerId !== playerId) this.profilePromptShown = false;
-      const account = previous.playerId === playerId ? {} : { nickname: '', avatarUrl: '' };
-      const profile = store.saveProfile({ ...account, authorized: true, playerId }, false);
+      const keepLocal = previous.playerId === playerId;
+      const serverAvatarUrl = api.avatarURL(avatarUrl);
+      const profile = store.saveProfile({
+        nickname: nickname || (keepLocal ? previous.nickname || '' : ''),
+        avatarUrl: serverAvatarUrl || (keepLocal ? previous.avatarUrl || '' : ''),
+        authorized: true,
+        playerId
+      }, false);
       this.setData({
         needLogin: false, nickname: profile.nickname || '', avatarUrl: profile.avatarUrl || '',
         ...(this.pendingRun ? {
           statusText: '有一条待上传战绩', runBtnText: '重试上传', canDiscardRun: true
+        } : this.data.outsideCity ? {
+          statusText: '当前位置不在' + this.data.cityName + '，可查看榜单', runBtnText: '当前城市不可占地'
         } : { statusText: '准备出发' })
       });
+      this.loadPreferences();
       this.refreshLatestResult();
       this.buildRender();
       if (this.openProfileSetupIfNeeded(profile)) return;
@@ -851,6 +953,10 @@ Page({
   },
   startRun() {
     if (this.requireLogin()) return;
+    if (!this.data.testMode && this.data.outsideCity) {
+      toast('当前位置不在所选城市，仅可查看榜单');
+      return;
+    }
     if (this.running || this.summary || this.pendingRun) return;
     this.running = true;
     this.wasRunning = true;
@@ -874,11 +980,11 @@ Page({
     }, this.mockRoute);
     if (this.running) this.stopTracking = stopTracking;
   },
-  claimHere(pt) {
+  claimHere(pt, dwellStartIdx) {
     const cell = grid.cellOf(pt.latitude, pt.longitude);
     if (!this.data.testMode && this.serverCells[grid.cellKey(cell.row, cell.col)] === 'me') return false;
     if (!store.claimCell(this.cells, cell.row, cell.col, 'me')) return false;
-    if (!this.data.testMode) this.queueCellReport(cell);
+    if (!this.data.testMode) this.queueCellReport(cell, dwellStartIdx);
     return true;
   },
   onPoint(pt, simulatedSeconds) {
@@ -910,6 +1016,8 @@ Page({
         segmentStart: !this.lastPoint,
         accuracy: Number.isFinite(pt.accuracy) ? pt.accuracy : 0
       };
+      const prevCell = this.runTracking.cell;
+      const prevCellSince = this.runTracking.cellSince;
       const sample = this.runTracking.add(point);
       const seconds = (sample.durationMs || 0) / 1000;
       if (this.elapsed + seconds > MAX_RUN_SECONDS) {
@@ -917,6 +1025,9 @@ Page({
         return;
       }
       this.runPoints.push(point);
+      if (this.runTracking.cell && (this.runTracking.cell !== prevCell || this.runTracking.cellSince !== prevCellSince)) {
+        this.currentCellStartIdx = this.runPoints.length - 1;
+      }
       this.elapsed += seconds;
       this.distance += sample.distance || 0;
       this.movingElapsed += (sample.movingMs || 0) / 1000;
@@ -926,10 +1037,10 @@ Page({
         const cell = this.runTracking.cell;
         if (sample.remainingMs === 0) {
           this.completedDwell = true;
-          if (this.claimHere(pt)) this.newCells++;
+          if (this.claimHere(pt, this.currentCellStartIdx)) this.newCells++;
         }
         if (this.serverCells[cell] === 'me') statusText = '当前格子已占领';
-        else if (this.cells[cell] === 'me') statusText = '当前格子已点亮，结算后确认';
+        else if (this.cells[cell] === 'me') statusText = '当前格子已点亮，待上报';
         else statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒';
       }
       clearTimeout(this.locationGapTimer);
@@ -969,25 +1080,44 @@ Page({
     clearInterval(this.cellReportTimer);
     this.cellReportTimer = null;
   },
-  queueCellReport(cell) {
+  queueCellReport(cell, dwellStartIdx) {
     if (this.data.testMode || !this.activeRunId) return;
     const key = grid.cellKey(cell.row, cell.col);
     if (this.reportedCellKeys[key] || this.unreportedCells[key]) return;
-    this.unreportedCells[key] = { row: cell.row, col: cell.col };
+    const startIdx = Number.isInteger(dwellStartIdx) && dwellStartIdx >= 0 ? dwellStartIdx : 0;
+    this.unreportedCells[key] = { row: cell.row, col: cell.col, startIdx };
   },
   reportClaimedCells() {
     if (this.data.testMode || this.data.needLogin || !this.activeRunId) return Promise.resolve(true);
     if (this.cellReportInFlight) return this.cellReportInFlight;
-    const keys = Object.keys(this.unreportedCells || {}).slice(0, MAX_REPORT_CELLS);
+    const keys = Object.keys(this.unreportedCells || {});
     if (!keys.length) return Promise.resolve(true);
+    let minStartIdx = this.runPoints.length;
+    keys.forEach(key => {
+      const entry = this.unreportedCells[key];
+      if (entry && entry.startIdx < minStartIdx) minStartIdx = entry.startIdx;
+    });
+    const points = this.runPoints.slice(Math.max(0, minStartIdx));
+    if (points.length < 2) return Promise.resolve(true);
     const runId = this.activeRunId;
-    const cells = keys.map(key => this.unreportedCells[key]);
-    const request = api.reportCells({ runId, city: grid.getCity().code, cells }).then(() => {
-      if (this.activeRunId !== runId) return true;
-      keys.forEach(key => {
+    const version = this.modeVersion;
+    const request = api.reportCells({ runId, city: grid.getCity().code, points }).then(({ playerId, result }) => {
+      if (this.activeRunId !== runId || version !== this.modeVersion) return true;
+      this.applyPlayer(playerId);
+      const reported = (result && Array.isArray(result.reportedCells) && result.reportedCells.length)
+        ? result.reportedCells
+        : [];
+      reported.forEach(cell => {
+        const key = grid.cellKey(cell.row, cell.col);
         delete this.unreportedCells[key];
         this.reportedCellKeys[key] = true;
+        this.serverCells[key] = 'me';
       });
+      if (result && typeof result.area === 'number') this.setShareArea(result.area);
+      if (this.running && this.runTracking.cell && this.serverCells[this.runTracking.cell] === 'me') {
+        this.setData({ statusText: '当前格子已占领' });
+      }
+      this.buildRender();
       return true;
     }).catch(() => false);
     this.cellReportInFlight = request.finally(() => {
@@ -997,10 +1127,12 @@ Page({
   },
   async flushClaimedCells() {
     if (this.cellReportInFlight) await this.cellReportInFlight;
-    while (!this.data.testMode && !this.data.needLogin && this.activeRunId &&
-      Object.keys(this.unreportedCells || {}).length) {
+    while (!this.data.testMode && !this.data.needLogin && this.activeRunId) {
+      const before = Object.keys(this.unreportedCells || {}).length;
+      if (!before) break;
       const reported = await this.reportClaimedCells();
-      if (!reported) break;
+      const after = Object.keys(this.unreportedCells || {}).length;
+      if (!reported || after >= before) break;
     }
   },
   resetCellReporter() {
@@ -1013,9 +1145,16 @@ Page({
   onRegionChange(e) {
     if (e.type === 'end' && e.causedBy !== 'update' && e.detail && e.detail.centerLocation) {
       this.center = e.detail.centerLocation;
-      this.scale = e.detail.scale || this.scale;
+      this.scale = clampMapScale(e.detail.scale || this.scale);
       this.buildRender();
       this.loadNearbyCells();
+    }
+  },
+  recenterNativeMap(position) {
+    if (!this.data.showNativeMap || !position || typeof wx.createMapContext !== 'function') return;
+    const mapContext = wx.createMapContext('city-map', this);
+    if (mapContext && typeof mapContext.moveToLocation === 'function') {
+      mapContext.moveToLocation({ latitude: position.latitude, longitude: position.longitude });
     }
   },
   onMapError() {
@@ -1223,6 +1362,11 @@ function newRunId() {
 function scaledMarkerSize(baseSize, scale, minSize, maxSize) {
   const ratio = Math.pow(2, (Number(scale) || 16) - 16);
   return Math.max(minSize, Math.min(maxSize, Math.round(baseSize * ratio)));
+}
+function clampMapScale(scale) {
+  const value = Number(scale);
+  if (!Number.isFinite(value)) return 16;
+  return Math.max(MIN_MAP_SCALE, Math.min(20, value));
 }
 function formatPace(secondsPerKm) {
   const totalSeconds = Math.round(secondsPerKm);

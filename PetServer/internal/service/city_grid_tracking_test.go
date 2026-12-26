@@ -27,7 +27,7 @@ func TestCityGridSettleRunDwell(t *testing.T) {
 			TimestampMS: start + seconds*1000, Accuracy: accuracy,
 		}
 	}
-	paused := point(14, 20, &accurate)
+	paused := point(14, 25, &accurate)
 	paused.SegmentStart = true
 	for _, test := range []struct {
 		name      string
@@ -42,9 +42,13 @@ func TestCityGridSettleRunDwell(t *testing.T) {
 			point(0, 10, &accurate), point(5, 30, &accurate), point(10, 50, &accurate),
 			point(15, 70, &accurate), point(21, 90, &accurate),
 		}, 1},
-		{"less_than_20_seconds", []model.CityGridPoint{
-			point(0, 10, &accurate), point(5, 20, &accurate), point(10, 30, &accurate),
-			point(15, 40, &accurate), point(19, 50, &accurate),
+		{"corner_cut_distance", []model.CityGridPoint{
+			point(0, 10, &accurate), point(3, 21, &accurate),
+			point(6, 32, &accurate), point(9, 43, &accurate),
+		}, 1},
+		{"less_than_20_seconds_and_30m", []model.CityGridPoint{
+			point(0, 10, &accurate), point(5, 15, &accurate), point(10, 20, &accurate),
+			point(15, 25, &accurate), point(19, 30, &accurate),
 		}, 0},
 		{"speed_reset", []model.CityGridPoint{
 			point(0, 10, &accurate), point(5, 20, &accurate), point(10, 65, &accurate),
@@ -59,8 +63,8 @@ func TestCityGridSettleRunDwell(t *testing.T) {
 			point(15, 30, &accurate), point(20, 35, &accurate), point(25, 40, &accurate),
 		}, 0},
 		{"paused", []model.CityGridPoint{
-			point(0, 10, &accurate), point(5, 20, &accurate), point(10, 20, &accurate),
-			paused, point(18, 30, &accurate), point(23, 40, &accurate), point(28, 50, &accurate),
+			point(0, 10, &accurate), point(5, 18, &accurate), point(10, 25, &accurate),
+			paused, point(18, 32, &accurate), point(23, 39, &accurate), point(28, 46, &accurate),
 		}, 0},
 		{"left_and_returned", []model.CityGridPoint{
 			point(0, 85, &accurate), point(5, 95, &accurate), point(10, 105, &accurate),

@@ -2,6 +2,7 @@ const grid = require('./grid.js');
 
 // 与 PetServer 的 city_grid_tracking.go 保持一致，服务端重新计算占地结果。
 const DWELL_MS = 20000;
+const CELL_CLAIM_DISTANCE_METERS = 30;
 const MAX_GAP_MS = 10000;
 const MAX_ACCURACY_METERS = 50;
 const SPEED_WINDOW_MS = 6000;
@@ -23,6 +24,8 @@ class RunTracking {
     this.anchorMovingMs = 0;
     this.cell = null;
     this.cellSince = 0;
+    this.cellAnchor = null;
+    this.cellDistance = 0;
   }
 
   add(point) {
@@ -41,7 +44,14 @@ class RunTracking {
       this.distanceAnchor = point;
       this.cell = cell;
       this.cellSince = point.timestampMs;
-      return { movingMs: 0, remainingMs: DWELL_MS };
+      this.cellAnchor = point;
+      this.cellDistance = 0;
+      return {
+        movingMs: 0,
+        remainingMs: DWELL_MS,
+        remainingMeters: CELL_CLAIM_DISTANCE_METERS,
+        claimed: false
+      };
     }
 
     const stepDistance = grid.distanceMeters(previous, point);
@@ -56,7 +66,10 @@ class RunTracking {
         (windowMs >= MIN_SPEED_WINDOW_MS &&
          grid.distanceMeters(anchor, point) * 1000 > MAX_SPEED_MPS * windowMs)) {
       this.cell = null;
+      this.cellSince = 0;
+      this.cellDistance = 0;
       this.distanceAnchor = point;
+      this.cellAnchor = point;
       this.anchorMovingMs = 0;
       return { movingMs: 0, blocked: '移动过快，当前格子计时已重置' };
     }
@@ -64,6 +77,14 @@ class RunTracking {
     if (this.cell !== cell) {
       this.cell = cell;
       this.cellSince = point.timestampMs;
+      this.cellAnchor = point;
+      this.cellDistance = 0;
+    } else if (this.cellAnchor) {
+      const cellStep = grid.distanceMeters(this.cellAnchor, point);
+      if (cellStep >= MIN_MOVEMENT_METERS) {
+        this.cellDistance += cellStep;
+        this.cellAnchor = point;
+      }
     }
     if (stepDistance * 1000 >= MIN_MOVING_SPEED_MPS * gap) {
       this.anchorMovingMs += gap;
@@ -78,13 +99,17 @@ class RunTracking {
     } else if (movement < ANCHOR_RESET_METERS) {
       this.anchorMovingMs = 0;
     }
+    const remainingMs = Math.max(0, DWELL_MS - (point.timestampMs - this.cellSince));
+    const remainingMeters = Math.max(0, Math.ceil(CELL_CLAIM_DISTANCE_METERS - this.cellDistance));
     return {
       durationMs: gap,
       distance,
       movingMs,
-      remainingMs: Math.max(0, DWELL_MS - (point.timestampMs - this.cellSince))
+      remainingMs,
+      remainingMeters,
+      claimed: remainingMs === 0 || this.cellDistance >= CELL_CLAIM_DISTANCE_METERS
     };
   }
 }
 
-module.exports = { RunTracking, DWELL_MS, MAX_GAP_MS };
+module.exports = { RunTracking, DWELL_MS, CELL_CLAIM_DISTANCE_METERS, MAX_GAP_MS };

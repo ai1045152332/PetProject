@@ -125,6 +125,7 @@ Page({
     this.pendingRun = testMode ? null : store.getPendingRun();
     this.running = false;
     this.wasRunning = false;
+    this.backgroundTracking = false;
     this.stopCellReportTimer();
     this.activeRunId = null;
     this.reportedCellKeys = {};
@@ -134,6 +135,8 @@ Page({
     this.keepCityCenter = false;
     this.distance = 0;
     this.newCells = 0;
+    this.stolenCells = 0;
+    this.runClaimedKeys = {};
     this.elapsed = 0;
     this.movingElapsed = 0;
     this.runTracking = new RunTracking();
@@ -376,10 +379,12 @@ Page({
   },
   onHide() {
     if (this.running) {
-      this.wasRunning = true;
       this.reportClaimedCells();
-      this.stopRun();
-      this.setData({ tracking: false, statusText: '已暂停' });
+      if (!this.backgroundTracking) {
+        this.wasRunning = true;
+        this.stopRun();
+        this.setData({ tracking: false, statusText: '已暂停' });
+      }
     }
   },
   onShow() {
@@ -944,6 +949,7 @@ Page({
   },
   stopRun() {
     this.running = false;
+    this.backgroundTracking = false;
     this.stopCellReportTimer();
     if (this.stopTracking) this.stopTracking();
     this.stopTracking = null;
@@ -977,13 +983,20 @@ Page({
       this.setData({ tracking: false, runBtnText: this.data.canFinish ? '继续占地' : '开始占地', statusText: '定位失败' });
       toast('无法定位，请检查定位权限后重试');
       console.error('location error', err);
-    }, this.mockRoute);
+    }, this.mockRoute, background => {
+      if (this.running) this.backgroundTracking = !!background;
+    });
     if (this.running) this.stopTracking = stopTracking;
   },
   claimHere(pt, dwellStartIdx) {
     const cell = grid.cellOf(pt.latitude, pt.longitude);
-    if (!this.data.testMode && this.serverCells[grid.cellKey(cell.row, cell.col)] === 'me') return false;
+    const key = grid.cellKey(cell.row, cell.col);
+    if (!this.data.testMode && this.serverCells[key] === 'me') return false;
+    const previousOwner = this.data.testMode ? this.cells[key] : this.serverCells[key];
     if (!store.claimCell(this.cells, cell.row, cell.col, 'me')) return false;
+    if (previousOwner && previousOwner !== 'me') this.stolenCells = (this.stolenCells || 0) + 1;
+    if (!this.runClaimedKeys) this.runClaimedKeys = {};
+    this.runClaimedKeys[key] = true;
     if (!this.data.testMode) this.queueCellReport(cell, dwellStartIdx);
     return true;
   },
@@ -1035,13 +1048,13 @@ Page({
         statusText = sample.blocked;
       } else {
         const cell = this.runTracking.cell;
-        if (sample.remainingMs === 0) {
+        if (sample.claimed) {
           this.completedDwell = true;
           if (this.claimHere(pt, this.currentCellStartIdx)) this.newCells++;
         }
         if (this.serverCells[cell] === 'me') statusText = '当前格子已占领';
         else if (this.cells[cell] === 'me') statusText = '当前格子已点亮，待上报';
-        else statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒';
+        else statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒或 ' + sample.remainingMeters + ' 米';
       }
       clearTimeout(this.locationGapTimer);
       this.locationGapTimer = setTimeout(() => {
@@ -1216,7 +1229,7 @@ Page({
       this.elapsed = 0;
       this.movingElapsed = 0;
       this.resetCellReporter();
-      this.setData({ tracking: false, canFinish: false, runBtnText: '开始占地', statusText: '同一格保持有效定位满 20 秒即可点亮' });
+      this.setData({ tracking: false, canFinish: false, runBtnText: '开始占地', statusText: '同一格停留满 20 秒或移动满 30 米即可点亮' });
       return;
     }
     this.uploadRun();
@@ -1248,7 +1261,9 @@ Page({
       });
       const summary = Object.assign({}, result, {
         playerId, testMode: false, cityName: this.data.cityName, color: this.myColor,
-        time: formatTime(new Date(result.settledAtMs))
+        time: formatTime(new Date(result.settledAtMs)),
+        stolenCells: Math.min(this.stolenCells || 0, result.newCells || 0),
+        snapshotCells: this.buildRunTerritorySnapshot()
       });
       store.saveSyncedRun(summary);
       store.clearPendingRun(pending.run.runId);
@@ -1315,12 +1330,15 @@ Page({
       durationMs: Math.round(this.elapsed * 1000),
       movingDurationMs: Math.round(this.movingElapsed * 1000),
       newCells: this.newCells,
+      stolenCells: Math.min(this.stolenCells || 0, this.newCells || 0),
       totalCells,
       area: totalCells * grid.CELL_AREA_M2,
       nearbyRate,
       cityName: this.data.cityName,
       color: this.myColor,
-      time: formatTime(new Date())
+      time: formatTime(new Date()),
+      settledAtMs: Date.now(),
+      snapshotCells: this.buildRunTerritorySnapshot()
     };
     this.summary = summary;
     this.setData({ tracking: false, canFinish: false, statusText: '已结算', runBtnText: '查看结果' });
@@ -1332,6 +1350,32 @@ Page({
     store.pushRun(summary, true);
     app.globalData.lastRun = summary;
     this.refreshLatestResult();
+  },
+  buildRunTerritorySnapshot() {
+    const cityCode = grid.getCity().code;
+    const merged = this.data.testMode ? this.cells : Object.assign({}, this.serverCells, this.cells);
+    const claimedMap = this.runClaimedKeys || {};
+    const newly = [];
+    const owned = [];
+    Object.keys(merged || {}).forEach(key => {
+      if (merged[key] !== 'me') return;
+      const parsed = grid.parseKey(key);
+      if (parsed.city !== cityCode || !Number.isFinite(parsed.row) || !Number.isFinite(parsed.col)) return;
+      if (claimedMap[key]) newly.push([parsed.row, parsed.col]);
+      else owned.push([parsed.row, parsed.col]);
+    });
+    const focus = newly.length ? newly : owned;
+    if (!focus.length) return { newly: [], owned: [] };
+    let centerRow = 0;
+    let centerCol = 0;
+    focus.forEach(([row, col]) => { centerRow += row; centerCol += col; });
+    centerRow /= focus.length;
+    centerCol /= focus.length;
+    const byDistance = (a, b) =>
+      Math.hypot(a[0] - centerRow, a[1] - centerCol) - Math.hypot(b[0] - centerRow, b[1] - centerCol);
+    newly.sort(byDistance);
+    owned.sort(byDistance);
+    return { newly: newly.slice(0, 64), owned: owned.slice(0, 96) };
   },
   onShareAppMessage(res) {
     const isInvite = res && res.from === 'button' && res.target && res.target.dataset && res.target.dataset.type === 'invite';

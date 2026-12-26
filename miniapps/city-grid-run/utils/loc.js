@@ -1,4 +1,5 @@
-// 默认使用微信前台定位，测试模式显式传入模拟路线状态。
+// 优先尝试微信后台定位，不可用或失败时自动降级为前台定位；测试模式使用模拟路线。
+const grid = require('./grid.js');
 const MOCK_START = { latitude: 39.9920, longitude: 116.3920 }; // 北京奥森一带
 const M_PER_DEG_LAT = 111320;
 const M_PER_DEG_LNG = 111320 * Math.cos(39.9920 * Math.PI / 180);
@@ -33,7 +34,7 @@ function createMockRoute(origin) {
   };
 }
 
-function startTracking(onPoint, onError, mockRoute) {
+function startTracking(onPoint, onError, mockRoute, onMode) {
   if (mockRoute) {
     const route = mockRoute.route || ROUTE;
     onPoint(mockRoute.position, 0);
@@ -113,15 +114,33 @@ function startTracking(onPoint, onError, mockRoute) {
       listening = true;
       wx.onLocationChange(handler);
       if (canListenForErrors) wx.onLocationChangeError(fail);
-      wx.startLocationUpdate({
-        type: 'gcj02',
-        success: () => {
-          if (!active) return;
-          if (lastSampleAt === null) handler(res);
-          if (active) fallbackTimer = setInterval(sampleIfQuiet, 1000);
-        },
-        fail
-      });
+      const started = background => {
+        if (!active) return;
+        if (typeof onMode === 'function') onMode(background);
+        if (lastSampleAt === null) handler(res);
+        if (active) fallbackTimer = setInterval(sampleIfQuiet, 1000);
+      };
+      const startForeground = () => {
+        if (!active) return;
+        wx.startLocationUpdate({
+          type: 'gcj02',
+          success: () => started(false),
+          fail
+        });
+      };
+      if (typeof wx.startLocationUpdateBackground === 'function') {
+        try {
+          wx.startLocationUpdateBackground({
+            type: 'gcj02',
+            success: () => started(true),
+            fail: startForeground
+          });
+        } catch (err) {
+          startForeground();
+        }
+      } else {
+        startForeground();
+      }
     },
     fail
   });

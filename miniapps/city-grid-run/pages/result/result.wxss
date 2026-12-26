@@ -23,6 +23,7 @@
 .territory-legend { display: flex; align-items: center; gap: 24rpx; margin-top: 14rpx; color: #94a3b8; font-size: 20rpx; }
 .legend-item { display: flex; align-items: center; gap: 8rpx; }
 .legend-dot { width: 14rpx; height: 14rpx; border-radius: 4rpx; }
+.territory-privacy { margin-top: 8rpx; color: #64748b; font-size: 19rpx; text-align: right; }
 .result-highlights { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 18rpx; }
 .highlight-badge { padding: 10rpx 20rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 600; line-height: 1.25; }
 .is-fresh .highlight-badge { animation: badgePop .34s cubic-bezier(.22, 1, .36, 1) both; }

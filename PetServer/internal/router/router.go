@@ -141,6 +141,7 @@ func New(
 	mux.HandleFunc("/api/admin/push/delete", pushCtrl.Delete)
 	mux.HandleFunc("/api/admin/social/conversations", adminCtrl.SocialConversations)
 	mux.HandleFunc("/api/admin/social/conversations/clear", adminCtrl.ClearSocialConversations)
+	mux.HandleFunc("/api/admin/city-grid/players", adminCtrl.CityGridPlayers)
 	mux.HandleFunc("/api/admin/files/list", filesCtrl.List)
 	mux.HandleFunc("/api/admin/files/preview", filesCtrl.Preview)
 	mux.HandleFunc("/api/admin/files/thumb", filesCtrl.Thumb)
@@ -215,6 +216,11 @@ func New(
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		noCache(w)
 		w.Write(web.AdminSocialPage)
+	})
+	mux.HandleFunc("GET /admin/city-grid", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		noCache(w)
+		w.Write(web.AdminCityGridPage)
 	})
 	// 内置静态资源（Tabler 样式等）：gzip + 长缓存，链路上只需传输一次
 	mux.HandleFunc("/static/", serveStatic)

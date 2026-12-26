@@ -6,10 +6,10 @@ const store = require('../../utils/store.js');
 const mock = require('../../utils/mock.js');
 const config = require('../../utils/config.js');
 const api = require('../../utils/api.js');
+const { RunTracking, MAX_GAP_MS } = require('../../utils/run-tracking.js');
 
 const MAX_RUN_POINTS = 5000;
 const MAX_RUN_SECONDS = 4 * 60 * 60;
-const MAX_SAMPLE_GAP_MS = 120000;
 
 Page({
   data: {
@@ -102,8 +102,9 @@ Page({
     this.distance = 0;
     this.newCells = 0;
     this.elapsed = 0;
+    this.runTracking = new RunTracking();
+    this.completedDwell = false;
     this.lastPoint = null;
-    this.lastPointAt = null;
     this.runPosition = null;
     this.stopTracking = null;
     this.summary = null;
@@ -178,7 +179,7 @@ Page({
   },
   toggleTestMode() {
     if (this.summary || this.uploading || this.authorizing) return;
-    if (!this.data.testMode && this.distance > 0 && !this.pendingRun) {
+    if (!this.data.testMode && (this.distance > 0 || this.completedDwell) && !this.pendingRun) {
       toast('请先结束并结算本次占地');
       return;
     }
@@ -734,8 +735,9 @@ Page({
     this.running = false;
     if (this.stopTracking) this.stopTracking();
     this.stopTracking = null;
+    clearTimeout(this.locationGapTimer);
     this.lastPoint = null;
-    this.lastPointAt = null;
+    this.runTracking.reset();
   },
   startRun() {
     if (this.requireLogin()) return;
@@ -770,11 +772,14 @@ Page({
     if (!this.running) return;
     const now = Date.now();
     const testMode = this.data.testMode;
-    const previous = this.lastPoint;
-    const delta = now - this.lastPointAt;
-    const distance = previous ? grid.distanceMeters(previous, pt) : 0;
-    let segmentStart = !previous;
-    if (!testMode) {
+    let statusText = '模拟定位采点中';
+    if (testMode) {
+      if (this.claimHere(pt)) this.newCells++;
+      if (this.lastPoint) {
+        this.elapsed += simulatedSeconds;
+        this.distance += grid.distanceMeters(this.lastPoint, pt);
+      }
+    } else {
       if (!grid.inCity(pt)) {
         this.stopRun();
         this.wasRunning = false;
@@ -784,31 +789,47 @@ Page({
       }
       const last = this.runPoints[this.runPoints.length - 1];
       if (last && now <= last.timestampMs) return;
-      if (previous && delta > MAX_SAMPLE_GAP_MS) segmentStart = true;
-      if (!segmentStart && distance > 12 * delta / 1000) return;
-      if (!segmentStart && this.elapsed + delta / 1000 > MAX_RUN_SECONDS) {
+      const point = {
+        latitude: pt.latitude,
+        longitude: pt.longitude,
+        timestampMs: now,
+        segmentStart: !this.lastPoint,
+        accuracy: Number.isFinite(pt.accuracy) ? pt.accuracy : 0
+      };
+      const sample = this.runTracking.add(point);
+      const seconds = (sample.durationMs || 0) / 1000;
+      if (this.elapsed + seconds > MAX_RUN_SECONDS) {
         this.endRun();
         return;
       }
-      const firstPoint = this.runPoints.length === 0;
-      this.runPoints.push({ latitude: pt.latitude, longitude: pt.longitude, timestampMs: now, segmentStart });
-      if ((firstPoint || (!segmentStart && distance > 0.5)) && this.claimHere(pt)) this.newCells++;
-    } else if (this.claimHere(pt)) {
-      this.newCells++;
-    }
-    if (!segmentStart) {
-      this.elapsed += testMode ? simulatedSeconds : delta / 1000;
-      if (testMode || distance > 0.5) this.distance += distance;
+      this.runPoints.push(point);
+      this.elapsed += seconds;
+      this.distance += sample.distance || 0;
+      if (sample.blocked) {
+        statusText = sample.blocked;
+      } else {
+        const cell = this.runTracking.cell;
+        if (sample.remainingMs === 0) {
+          this.completedDwell = true;
+          if (this.claimHere(pt)) this.newCells++;
+        }
+        if (this.serverCells[cell] === 'me') statusText = '当前格子已占领';
+        else if (this.cells[cell] === 'me') statusText = '当前格子已点亮，结算后确认';
+        else statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒';
+      }
+      clearTimeout(this.locationGapTimer);
+      this.locationGapTimer = setTimeout(() => {
+        if (this.running) this.setData({ statusText: '定位已中断，等待重新定位' });
+      }, MAX_GAP_MS + 1);
     }
     this.lastPoint = pt;
-    this.lastPointAt = now;
     this.runPosition = { latitude: pt.latitude, longitude: pt.longitude };
     this.center = this.runPosition;
     this.setData({
       positionKnown: true,
       mapMoved: false,
-      canFinish: this.distance >= 1,
-      statusText: this.data.testMode ? '模拟定位采点中' : '前台定位采点中',
+      canFinish: this.distance >= 1 || this.completedDwell,
+      statusText,
       distance: Math.round(this.distance),
       pace: this.distance > 5 ? formatPace(this.elapsed / (this.distance / 1000)) : '--'
     });
@@ -881,8 +902,10 @@ Page({
       this.openResult();
       return;
     }
-    if (!this.pendingRun && this.distance < 1) {
-      this.setData({ tracking: false, runBtnText: '开始占地', statusText: '至少移动 1 米后才能结算' });
+    if (!this.pendingRun && this.distance < 1 && !this.completedDwell) {
+      this.runPoints = [];
+      this.elapsed = 0;
+      this.setData({ tracking: false, canFinish: false, runBtnText: '开始占地', statusText: '同一格保持有效定位满 20 秒即可点亮' });
       return;
     }
     this.uploadRun();

@@ -128,42 +128,40 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 	}
 	cells := make([]model.CityGridCoordinate, 0, len(run.Points))
 	seen := make(map[model.CityGridCoordinate]bool)
+	var tracking cityGridTracking
 	var distance float64
 	var duration int64
 	for i, point := range run.Points {
 		if !cityGridInBeijing(point.Latitude, point.Longitude) || point.TimestampMS <= 0 {
 			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹点须在北京支持范围内并包含时间戳", ErrCityGridInvalid)
 		}
-		if i == 0 {
-			cell := cityGridCellOf(point.Latitude, point.Longitude)
-			seen[cell] = true
-			cells = append(cells, cell)
-			continue
+		if i > 0 {
+			previous := run.Points[i-1]
+			delta := point.TimestampMS - previous.TimestampMS
+			if delta <= 0 {
+				return model.CityGridSummary{}, fmt.Errorf("%w：轨迹时间须递增", ErrCityGridInvalid)
+			}
+			// 旧版待上传战绩仍可结算原有里程。缺少精度的点无法证明有效停留。
+			if point.Accuracy == nil && previous.Accuracy == nil && !point.SegmentStart {
+				meters := cityGridDistance(previous, point)
+				if delta > (2*time.Minute).Milliseconds() || meters > cityGridMaxStepSpeedMPS*float64(delta)/1000 {
+					return model.CityGridSummary{}, fmt.Errorf("%w：轨迹采样间隔或速度超出范围", ErrCityGridInvalid)
+				}
+				duration += delta
+				if meters > 0.5 {
+					distance += meters
+				}
+			}
 		}
-		previous := run.Points[i-1]
-		delta := point.TimestampMS - previous.TimestampMS
-		if delta <= 0 {
-			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹时间须递增", ErrCityGridInvalid)
-		}
-		if point.SegmentStart {
-			continue
-		}
-		meters := cityGridDistance(previous, point)
-		if delta > (2*time.Minute).Milliseconds() || meters > 12*float64(delta)/1000 {
-			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹采样间隔或速度超出范围", ErrCityGridInvalid)
-		}
-		duration += delta
-		if meters <= 0.5 {
-			continue
-		}
+		meters, elapsed, cell := tracking.add(point)
 		distance += meters
-		cell := cityGridCellOf(point.Latitude, point.Longitude)
-		if !seen[cell] {
-			seen[cell] = true
-			cells = append(cells, cell)
+		duration += elapsed
+		if cell != nil && !seen[*cell] {
+			seen[*cell] = true
+			cells = append(cells, *cell)
 		}
 	}
-	if distance < 1 || duration > (4*time.Hour).Milliseconds() {
+	if (distance < 1 && len(cells) == 0) || duration > (4*time.Hour).Milliseconds() {
 		return model.CityGridSummary{}, fmt.Errorf("%w：轨迹里程或用时超出范围", ErrCityGridInvalid)
 	}
 	last := run.Points[len(run.Points)-1]

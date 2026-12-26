@@ -5,10 +5,11 @@ const CityGridCellArea = 10000
 const CityGridColorCount = 22
 
 type CityGridPoint struct {
-	Latitude     float64 `json:"latitude"`
-	Longitude    float64 `json:"longitude"`
-	TimestampMS  int64   `json:"timestampMs"`
-	SegmentStart bool    `json:"segmentStart,omitempty"` // 暂停恢复后的首个点
+	Latitude     float64  `json:"latitude"`
+	Longitude    float64  `json:"longitude"`
+	TimestampMS  int64    `json:"timestampMs"`
+	SegmentStart bool     `json:"segmentStart,omitempty"` // 暂停恢复后的首个点
+	Accuracy     *float64 `json:"accuracy,omitempty"`     // 米，缺省表示旧版客户端轨迹
 }
 
 type CityGridRun struct {

@@ -1,0 +1,71 @@
+package service
+
+import "petserver/internal/model"
+
+// 与小程序 utils/run-tracking.js 使用相同的计时、定位和速度阈值。
+const (
+	cityGridDwellMS           = 20000
+	cityGridDwellMaxGapMS     = 10000
+	cityGridMaxAccuracyMeters = 50
+	cityGridSpeedWindowMS     = 6000
+	cityGridMinSpeedWindowMS  = 3000
+	cityGridMaxSpeedMPS       = 5 // 18 公里/小时
+	cityGridMaxStepSpeedMPS   = 12
+	cityGridMinMovementMeters = 5
+)
+
+type cityGridTracking struct {
+	speedSamples   []model.CityGridPoint
+	distanceAnchor model.CityGridPoint
+	cell           model.CityGridCoordinate
+	cellSince      int64
+}
+
+func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, *model.CityGridCoordinate) {
+	if point.Accuracy == nil || !(*point.Accuracy > 0 && *point.Accuracy <= cityGridMaxAccuracyMeters) {
+		*t = cityGridTracking{}
+		return 0, 0, nil
+	}
+
+	cell := cityGridCellOf(point.Latitude, point.Longitude)
+	var gap int64
+	if len(t.speedSamples) > 0 {
+		gap = point.TimestampMS - t.speedSamples[len(t.speedSamples)-1].TimestampMS
+	}
+	if len(t.speedSamples) == 0 || point.SegmentStart || gap > cityGridDwellMaxGapMS {
+		t.speedSamples = append(t.speedSamples[:0], point)
+		t.distanceAnchor = point
+		t.cell, t.cellSince = cell, point.TimestampMS
+		return 0, 0, nil
+	}
+
+	previous := t.speedSamples[len(t.speedSamples)-1]
+	windowStart := point.TimestampMS - cityGridSpeedWindowMS
+	for len(t.speedSamples) > 1 && t.speedSamples[1].TimestampMS <= windowStart {
+		t.speedSamples = t.speedSamples[1:]
+	}
+	anchor := t.speedSamples[0]
+	windowMS := point.TimestampMS - anchor.TimestampMS
+	t.speedSamples = append(t.speedSamples, point)
+	if cityGridDistance(previous, point)*1000 > cityGridMaxStepSpeedMPS*float64(gap) ||
+		(windowMS >= cityGridMinSpeedWindowMS &&
+			cityGridDistance(anchor, point)*1000 > cityGridMaxSpeedMPS*float64(windowMS)) {
+		t.cellSince = 0
+		t.distanceAnchor = point
+		return 0, 0, nil
+	}
+
+	if t.cellSince == 0 || t.cell != cell {
+		t.cell, t.cellSince = cell, point.TimestampMS
+	}
+	distance := cityGridDistance(t.distanceAnchor, point)
+	if distance >= cityGridMinMovementMeters {
+		t.distanceAnchor = point
+	} else {
+		distance = 0
+	}
+	if point.TimestampMS-t.cellSince < cityGridDwellMS {
+		return distance, gap, nil
+	}
+	return distance, gap, &cell
+}

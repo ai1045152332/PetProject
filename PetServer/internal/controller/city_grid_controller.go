@@ -81,7 +81,7 @@ func (c *CityGridController) runs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var run model.CityGridRun
-	if !decodeCityGridRequest(w, r, 640<<10, &run) {
+	if !decodeCityGridRequest(w, r, 1<<20, &run) {
 		return
 	}
 	summary, err := c.svc.SettleRun(r.Context(), playerID, run)

@@ -33,6 +33,11 @@ var AdminStatusPage []byte
 //go:embed admin_social.html
 var AdminSocialPage []byte
 
+// AdminCityGridPage 后台管理：格子地盘玩家名单
+//
+//go:embed admin_city_grid.html
+var AdminCityGridPage []byte
+
 // StaticFS 内置静态资源（Tabler 后台 UI 框架样式等）
 //
 //go:embed static

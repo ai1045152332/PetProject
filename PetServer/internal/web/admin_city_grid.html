@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>格子地盘玩家 · cute pet 后台</title>
+  <link rel="stylesheet" href="/static/tabler.min.css">
+  <script src="/static/admin-nav.js?v=3"></script>
+</head>
+<body class="antialiased">
+  <div class="page">
+    <div id="petAdminNav"></div>
+    <main class="page-wrapper">
+      <div class="page-header">
+        <div class="container-xl">
+          <h1 class="page-title" id="playersTitle">格子地盘玩家</h1>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="container-xl">
+          <section class="card" aria-labelledby="playersTitle">
+            <div class="card-body">
+              <form id="playerSearch" class="row g-2 align-items-end" role="search">
+                <div class="col-12 col-sm-auto">
+                  <label for="playerQuery" class="form-label">玩家 ID 或昵称</label>
+                  <input id="playerQuery" class="form-control" name="q" type="search" maxlength="64">
+                </div>
+                <div class="col-auto">
+                  <button class="btn btn-primary" type="submit" id="searchButton">搜索</button>
+                </div>
+              </form>
+              <p id="playerStatus" class="text-secondary mb-0 mt-3" role="status">加载中…</p>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-vcenter card-table" aria-labelledby="playersTitle">
+                <thead>
+                  <tr>
+                    <th scope="col">玩家 ID</th>
+                    <th scope="col">昵称</th>
+                    <th scope="col" class="text-end">当前格子数</th>
+                    <th scope="col">首次登录</th>
+                    <th scope="col">最近登录</th>
+                  </tr>
+                </thead>
+                <tbody id="playerRows"></tbody>
+              </table>
+            </div>
+            <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+              <span id="playerPage" class="text-secondary me-auto"></span>
+              <button id="previousPage" class="btn" type="button" disabled>上一页</button>
+              <button id="nextPage" class="btn" type="button" disabled>下一页</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script>
+    const form = document.getElementById('playerSearch');
+    const query = document.getElementById('playerQuery');
+    const searchButton = document.getElementById('searchButton');
+    const rows = document.getElementById('playerRows');
+    const status = document.getElementById('playerStatus');
+    const pageInfo = document.getElementById('playerPage');
+    const previousPage = document.getElementById('previousPage');
+    const nextPage = document.getElementById('nextPage');
+    const pageSize = 25;
+    const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      hourCycle: 'h23'
+    });
+    const numberFormat = new Intl.NumberFormat('zh-CN');
+    let activeQuery = '';
+    let currentOffset = 0;
+    let matched = 0;
+    let loading = false;
+
+    function renderPlayers(players) {
+      const fragment = document.createDocumentFragment();
+      for (const player of players) {
+        const row = document.createElement('tr');
+        row.insertCell().textContent = player.playerId;
+        row.insertCell().textContent = player.nickname;
+        const cells = row.insertCell();
+        cells.className = 'text-end';
+        cells.textContent = numberFormat.format(player.cells);
+        for (const time of [player.firstLoginMs, player.lastLoginMs]) {
+          const cell = row.insertCell();
+          cell.className = 'text-nowrap';
+          cell.textContent = time == null ? '未记录' : dateFormat.format(time);
+        }
+        fragment.append(row);
+      }
+      rows.replaceChildren(fragment);
+    }
+
+    function updateButtons() {
+      searchButton.disabled = loading;
+      previousPage.disabled = loading || currentOffset === 0;
+      nextPage.disabled = loading || currentOffset + pageSize >= matched;
+    }
+
+    async function loadPlayers(search, offset) {
+      if (loading) return;
+      loading = true;
+      updateButtons();
+      status.textContent = '加载中…';
+      try {
+        const params = new URLSearchParams({ q: search, limit: pageSize, offset });
+        const response = await fetch('/api/admin/city-grid/players?' + params, {
+          headers: { 'X-Session-Token': session() }
+        });
+        if (response.status === 401) {
+          localStorage.removeItem('petAdminSession');
+          localStorage.removeItem('petAdminSessionExp');
+          location.replace('/admin/login');
+          return;
+        }
+        const result = await response.json();
+        if (!response.ok || result.code !== 0) throw new Error(result.msg || '读取名单失败');
+        const data = result.data;
+        activeQuery = search;
+        currentOffset = offset;
+        matched = data.matched;
+        renderPlayers(data.players);
+        const total = '共 ' + numberFormat.format(data.total) + ' 位玩家';
+        const summary = search ? total + '，符合搜索条件 ' + numberFormat.format(matched) + ' 位' : total;
+        status.textContent = data.total === 0 ? '暂无玩家' : summary;
+        pageInfo.textContent = data.players.length
+          ? '第 ' + (currentOffset + 1) + '–' + (currentOffset + data.players.length) + ' 位'
+          : search && data.total > 0 ? '没有符合条件的玩家' : '';
+      } catch (error) {
+        status.textContent = error.message || '读取名单失败，请重试';
+      } finally {
+        loading = false;
+        updateButtons();
+      }
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      loadPlayers(query.value.trim(), 0);
+    });
+    previousPage.addEventListener('click', () => loadPlayers(activeQuery, currentOffset - pageSize));
+    nextPage.addEventListener('click', () => loadPlayers(activeQuery, currentOffset + pageSize));
+    loadPlayers('', 0);
+  </script>
+</body>
+</html>

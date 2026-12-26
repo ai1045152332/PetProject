@@ -26,7 +26,9 @@ type CityGridStore struct {
 const cityGridSchema = `
 CREATE TABLE IF NOT EXISTS cgr_players (
     id INTEGER PRIMARY KEY,
-    openid TEXT NOT NULL UNIQUE
+    openid TEXT NOT NULL UNIQUE,
+    first_login_ms INTEGER,
+    last_login_ms INTEGER
 );
 CREATE TABLE IF NOT EXISTS cgr_profiles (
     player_id INTEGER PRIMARY KEY REFERENCES cgr_players(id),
@@ -86,7 +88,7 @@ func NewCityGridStore(path string) (*CityGridStore, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(cityGridSchema); err != nil {
+	if err := initCityGridSchema(db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -102,8 +104,9 @@ func (s *CityGridStore) CreateSession(ctx context.Context, openID string, tokenH
 	}
 	defer tx.Rollback()
 	var playerID int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO cgr_players(openid) VALUES (?)
-		ON CONFLICT(openid) DO UPDATE SET openid = excluded.openid RETURNING id`, openID).Scan(&playerID)
+	err = tx.QueryRowContext(ctx, `INSERT INTO cgr_players(openid, first_login_ms, last_login_ms) VALUES (?, ?, ?)
+		ON CONFLICT(openid) DO UPDATE SET last_login_ms = MAX(COALESCE(cgr_players.last_login_ms, 0), excluded.last_login_ms)
+		RETURNING id`, openID, nowMS, nowMS).Scan(&playerID)
 	if err != nil {
 		return 0, err
 	}

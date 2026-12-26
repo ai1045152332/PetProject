@@ -11,6 +11,7 @@
     { href: '/admin', label: '在线宠物' },
     { href: '/admin/codes', label: '激活码管理' },
     { href: '/admin/social', label: '宠物对话' },
+    { href: '/admin/city-grid', label: '格子地盘玩家' },
     { href: '/admin/status', label: '服务器状态' },
     { href: '/admin/files', label: '文件管理' }
   ];
@@ -48,7 +49,7 @@
     header.innerHTML =
       '<div class="container-xl">' +
       '<span class="navbar-brand">🐾 cute pet 后台管理</span>' +
-      '<div class="navbar-nav flex-row ms-auto align-items-center">' +
+      '<div class="navbar-nav flex-row flex-wrap ms-auto align-items-center">' +
       links +
       '<a class="nav-link ms-3 text-warning" href="#" id="petAdminLogout">退出登录</a>' +
       '</div>' +

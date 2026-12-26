@@ -69,7 +69,7 @@ func TestAdminNavMenuSingleSource(t *testing.T) {
 	nav := string(data)
 
 	// 期望顺序：与数组内的书写顺序一致，改动需同步这里
-	want := []string{"/admin", "/admin/codes", "/admin/social", "/admin/status", "/admin/files"}
+	want := []string{"/admin", "/admin/codes", "/admin/social", "/admin/city-grid", "/admin/status", "/admin/files"}
 	prev := -1
 	for _, href := range want {
 		i := strings.Index(nav, `{ href: '`+href+"', label:")

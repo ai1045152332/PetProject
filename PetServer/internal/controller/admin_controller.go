@@ -6,18 +6,20 @@ import (
 
 	"petserver/internal/model"
 	"petserver/internal/service"
+	"petserver/internal/storage"
 )
 
 // AdminController 管理接口控制器（激活码/设备备注等），需登录会话或管理密码
 type AdminController struct {
-	accessSvc    *service.AccessService
-	authSvc      *service.AuthService
-	noteSvc      *service.DeviceNoteService
-	systemSvc    *service.SystemService
-	hbSvc        *service.HeartbeatService
-	metricsSvc   *service.MetricsService
-	socialSvc    *service.SocialService // 可 nil：用于后台查看宠物对话
-	siteVisitSvc *service.SiteVisitService
+	accessSvc     *service.AccessService
+	authSvc       *service.AuthService
+	noteSvc       *service.DeviceNoteService
+	systemSvc     *service.SystemService
+	hbSvc         *service.HeartbeatService
+	metricsSvc    *service.MetricsService
+	socialSvc     *service.SocialService // 可 nil：用于后台查看宠物对话
+	siteVisitSvc  *service.SiteVisitService
+	cityGridStore *storage.CityGridStore
 }
 
 // NewAdminController 创建管理控制器

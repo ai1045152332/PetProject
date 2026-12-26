@@ -1,15 +1,15 @@
 <view class="result-page {{ceremonyActive ? 'is-fresh' : ''}}">
-  <view class="result-top">
-    <button class="result-back" hover-class="tap-fade" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text>返回</button>
-    <view class="result-mode">{{testMode ? '模拟占地' : '户外占地'}}</view>
-    <view wx:if="{{summary.time}}" class="result-time">{{summary.cityName}} · {{summary.time}}</view>
-  </view>
-
   <view wx:if="{{canShareRun}}" class="result-scroll">
     <view class="result-hero" style="border-bottom-color:{{myColor}}">
       <view class="result-hero-header">
-        <text>我占领了</text>
-        <view class="result-swatch" style="background:{{myColor}}"></view>
+        <view class="result-hero-copy">
+          <text>我占领了</text>
+          <view wx:if="{{summary.time}}" class="result-time">{{summary.cityName}} · {{summary.time}}</view>
+        </view>
+        <view class="result-hero-actions">
+          <view class="result-swatch" style="background:{{myColor}}"></view>
+          <button class="result-back" hover-class="tap-fade" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text></button>
+        </view>
       </view>
       <view class="result-amount"><text>{{displayOccupiedCells}}</text><text class="result-unit">个格子</text></view>
       <view class="result-fun-pill">{{summary.areaComparison}}</view>
@@ -69,7 +69,10 @@
       <view class="territory-row"><text>周边占领率</text><text class="territory-value">{{summary.nearbyRate}}%</text></view>
     </view>
   </view>
-  <view wx:else class="result-empty">暂无占地记录</view>
+  <view wx:else class="result-empty">
+    <button class="result-back result-empty-back" hover-class="tap-fade" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text></button>
+    <text>暂无占地记录</text>
+  </view>
 
   <view class="result-footer">
     <block wx:if="{{canShareRun}}">

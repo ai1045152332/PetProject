@@ -2,15 +2,25 @@
   <view wx:if="{{canShareRun}}" class="result-scroll">
     <view class="result-hero" style="border-bottom-color:{{myColor}}">
       <view class="result-hero-header">
-        <view class="result-hero-copy">
-          <text>我占领了</text>
-          <view wx:if="{{summary.time}}" class="result-time">{{summary.cityName}} · {{summary.time}}</view>
+        <view class="result-identity">
+          <image
+            wx:if="{{playerAvatarUrl}}"
+            class="result-avatar"
+            src="{{playerAvatarUrl}}"
+            mode="aspectFill"
+            binderror="onPlayerAvatarError"
+          ></image>
+          <view wx:else class="result-avatar result-avatar-fallback" style="background:{{myColor}}">{{playerInitial}}</view>
+          <view class="result-hero-copy">
+            <view class="result-player-name">{{playerNickname}}</view>
+            <view wx:if="{{summary.time}}" class="result-time">{{summary.cityName}} · {{summary.time}}</view>
+          </view>
         </view>
         <view class="result-hero-actions">
           <view class="result-swatch" style="background:{{myColor}}"></view>
-          <button class="result-back" hover-class="tap-fade" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text></button>
         </view>
       </view>
+      <view class="result-headline">我占领了</view>
       <view class="result-amount"><text>{{displayOccupiedCells}}</text><text class="result-unit">个格子</text></view>
       <view class="result-fun-pill">{{summary.areaComparison}}</view>
       <view class="result-caption">{{summary.newCells > 0 ? '本次新增 ' + summary.newArea.text + (summary.newAreaComparison ? ' · ' + summary.newAreaComparison : '') : '本次没有新占领的格子'}}</view>
@@ -70,7 +80,6 @@
     </view>
   </view>
   <view wx:else class="result-empty">
-    <button class="result-back result-empty-back" hover-class="tap-fade" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text></button>
     <text>暂无占地记录</text>
   </view>
 
@@ -79,7 +88,7 @@
       <button class="btn btn-ghost" hover-class="btn-pressed" loading="{{generatingPoster}}" disabled="{{generatingPoster}}" bindtap="savePoster">{{generatingPoster ? '生成中…' : '保存海报'}}</button>
       <button class="btn btn-primary" hover-class="btn-pressed" open-type="share">分享战绩</button>
     </block>
-    <button wx:else class="btn btn-ghost" hover-class="btn-pressed" bindtap="goBack">{{fromHistory ? '返回我的' : '返回地图'}}</button>
+    <button wx:else class="btn btn-ghost" hover-class="btn-pressed" bindtap="goBack">返回</button>
   </view>
 
   <canvas id="poster-canvas" type="2d" class="poster-canvas"></canvas>

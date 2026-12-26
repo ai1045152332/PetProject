@@ -17,6 +17,9 @@ Page({
     ceremonyActive: false,
     displayOccupiedCells: 0,
     generatingPoster: false,
+    playerNickname: '微信玩家',
+    playerAvatarUrl: '',
+    playerInitial: '微',
     territoryCells: [],
     hasNewPreviewCells: false,
     hasOwnedPreviewCells: false,
@@ -85,6 +88,9 @@ Page({
       canShareRun: !!this.run,
       ceremonyActive,
       displayOccupiedCells: startCells,
+      playerNickname: this.playerNickname,
+      playerAvatarUrl: this.playerAvatarUrl,
+      playerInitial: getNicknameInitial(this.playerNickname),
       territoryCells: preview.cells,
       hasNewPreviewCells: preview.hasNew,
       hasOwnedPreviewCells: preview.hasOwned,
@@ -105,6 +111,10 @@ Page({
       clearInterval(this.countTimer);
       this.countTimer = null;
     }
+  },
+  onPlayerAvatarError() {
+    this.playerAvatarUrl = '';
+    this.setData({ playerAvatarUrl: '' });
   },
   startCeremony(fromCount, toCount) {
     if (typeof wx.vibrateShort === 'function') {
@@ -204,6 +214,11 @@ function formatAreaComparison(areaM2, newAreaM2) {
 
 function trimDecimal(value) {
   return String(Number(value.toFixed(1)));
+}
+
+function getNicknameInitial(nickname) {
+  const value = String(nickname || '').trim();
+  return value ? Array.from(value)[0] : '我';
 }
 
 function filterPreviousRuns(runs, current, testMode, playerId) {

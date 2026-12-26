@@ -22,6 +22,29 @@ agent_created: true
 1. WorkBuddy 应用卡绑定的是**各自本机的工程目录**，不会共享文件。多人代码同步一律走 Git，不要把本机路径发给别人让他直接打开。
 2. 本工程是小程序，**不要**使用 `minigame-dev-helper` 的 `preview start` / `release upload` / `device preview`（那是 `game.js`+`game.json` 小游戏专用，对这个工程无效）。
 
+## 当前 AppID（`wx659d6643b1a06738`）用在哪里
+
+**唯一真源是 `miniapps/city-grid-run/project.config.json` 第 16 行的 `appid`。** 全仓库搜索该 AppID，实际引用如下：
+
+| 位置 | 文件 / 系统 | 作用 | 是否参与运行/发布 |
+| --- | --- | --- | --- |
+| 工程配置 | `miniapps/city-grid-run/project.config.json:16` | 微信开发者工具导入与编译、上传开发版、真机预览的账号标识；WorkBuddy 绑定小程序后也会以此为准写回 | ✅ 核心 |
+| 校验脚本 | `docs/city-grid-run-release/scripts/check.sh` | 读取 `project.config.json` 的 `appid`，检查非空且不为 `touristappid`；**不校验是否等于 `wx659d6643b1a06738`**，误改成其他真实 AppID 时仍会通过，需人工核对 | ✅ 校验 |
+| 本 Skill | `docs/city-grid-run-release/SKILL.md`（description、项目坐标表、绑定步骤共 3 处） | 记录与绑定指引 | 📄 文档 |
+| 本地备份 | `.workbuddy/backup/project.config.json:25` | 历史备份副本 | ❌ 不参与 |
+| 项目日志 | `.workbuddy/memory/2026-12-26.md` | 工作记录 | ❌ 不参与 |
+
+**仓库之外还需要用到同一个 AppID 的地方：**
+
+1. **微信公众平台 `mp.weixin.qq.com`**：成员管理、微信认证与小程序备案、地理位置接口权限、用户隐私保护指引、request 合法域名 `https://aiping.fun` 都挂在 `wx659d6643b1a06738` 这个账号下。
+2. **WorkBuddy 预览面板「分享 / Share」→ 绑定已有小程序**：扫码绑定的是 `wx659d6643b1a06738`。注意与 WorkBuddy 应用卡标识 `wbapp_W0tBCiU0bW5ytuW2J0fVqq` 区分——后者只是 WorkBuddy 的本地应用 locator，不是微信 AppID。
+3. **PetServer 后端环境变量 `PETSERVER_CITY_GRID_APP_ID`**（`PetServer/cmd/server/deps.go:196`），与 `PETSERVER_CITY_GRID_APP_SECRET` 一起注入 `CityGridService`；在 `PetServer/internal/service/city_grid_service.go:69` 请求 `https://api.weixin.qq.com/sns/jscode2session` 时用 `appid + secret + js_code` 换取 openid / session_key。当前线上未配置该环境变量，是 `/api/city-grid/login` 返回 503 的原因之一。
+4. **微信开发者工具**：若用它打开工程，会读取 `project.config.json` 的 `appid`；登录的微信需是该小程序的成员/开发者。
+
+小程序端 `utils/api.js` 只把 `wx.login()` 拿到的 `code` 发给 `/api/city-grid/login`，**源码里不直接出现 AppID**，AppID 由后端持有。
+
+> 若要更换 AppID，必须同步改 3 处：`project.config.json`、PetServer 的 `PETSERVER_CITY_GRID_APP_ID`（及对应 SECRET）、WorkBuddy 分享面板的绑定；否则前端编译的账号与后端换 openid 的账号不一致，登录会失败。
+
 ## 如何启用
 
 把整个 `docs/city-grid-run-release/` 目录复制到自己机器的 `~/.workbuddy/skills/city-grid-run-release/`（重启 WorkBuddy 或刷新技能列表），之后直接说「预览城格跑」/「发布城格跑体验版」即可自动触发；也可以不安装，直接在对话里引用 `docs/city-grid-run-release/SKILL.md` 让 WorkBuddy 按它执行。

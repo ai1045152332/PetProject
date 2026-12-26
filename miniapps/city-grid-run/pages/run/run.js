@@ -41,6 +41,11 @@ Page({
     tracking: false,
     runBtnText: '开始占地',
     statusText: '准备出发',
+    showClaimProgress: false,
+    claimTimePercent: 0,
+    claimDistancePercent: 0,
+    claimTimeRemaining: 20,
+    claimDistanceRemaining: 30,
     myColor: '#3B82F6',
     myColorName: '天空蓝',
     challengeAreaText: '',
@@ -949,6 +954,7 @@ Page({
   },
   stopRun() {
     this.running = false;
+    this.resetClaimProgress();
     this.backgroundTracking = false;
     this.stopCellReportTimer();
     if (this.stopTracking) this.stopTracking();
@@ -1046,6 +1052,7 @@ Page({
       this.movingElapsed += (sample.movingMs || 0) / 1000;
       if (sample.blocked) {
         statusText = sample.blocked;
+        this.resetClaimProgress();
       } else {
         const cell = this.runTracking.cell;
         if (sample.claimed) {
@@ -1053,8 +1060,13 @@ Page({
           if (this.claimHere(pt, this.currentCellStartIdx)) this.newCells++;
         }
         if (this.serverCells[cell] === 'me') statusText = '当前格子已占领';
-        else if (this.cells[cell] === 'me') statusText = '当前格子已点亮，待上报';
-        else statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒或 ' + sample.remainingMeters + ' 米';
+        else if (this.cells[cell] === 'me') {
+          statusText = '当前格子已点亮，待上报';
+          this.resetClaimProgress();
+        } else {
+          statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒或 ' + sample.remainingMeters + ' 米';
+          this.updateClaimProgress(sample);
+        }
       }
       clearTimeout(this.locationGapTimer);
       this.locationGapTimer = setTimeout(() => {
@@ -1077,6 +1089,27 @@ Page({
       this.loadNearbyCells();
       if (this.runPoints.length >= MAX_RUN_POINTS || this.elapsed >= MAX_RUN_SECONDS) this.endRun();
     }
+  },
+  updateClaimProgress(sample) {
+    const timeRemaining = Math.max(0, Math.ceil((sample.remainingMs || 0) / 1000));
+    const distanceRemaining = Math.max(0, sample.remainingMeters || 0);
+    this.setData({
+      showClaimProgress: true,
+      claimTimePercent: Math.round((1 - timeRemaining / 20) * 100),
+      claimDistancePercent: Math.round((1 - distanceRemaining / 30) * 100),
+      claimTimeRemaining: timeRemaining,
+      claimDistanceRemaining: distanceRemaining
+    });
+  },
+  resetClaimProgress() {
+    if (!this.data.showClaimProgress) return;
+    this.setData({
+      showClaimProgress: false,
+      claimTimePercent: 0,
+      claimDistancePercent: 0,
+      claimTimeRemaining: 20,
+      claimDistanceRemaining: 30
+    });
   },
   startCellReporter() {
     if (this.data.testMode) return;

@@ -242,6 +242,18 @@
 .feature-title { font-size: 28rpx; font-weight: 600; color: var(--ui-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feature-sub { font-size: 24rpx; color: var(--ui-text); margin-top: 4rpx; }
 .details-group { background: #fff; border-radius: 28rpx; padding: 0 24rpx; }
+.claim-progress {
+  margin-top: 16rpx;
+  padding: 18rpx 24rpx;
+  border-radius: 24rpx;
+  background: #fff;
+}
+.claim-progress-row { display: flex; align-items: center; gap: 14rpx; color: var(--ui-text); font-size: 22rpx; }
+.claim-progress-row + .claim-progress-row { margin-top: 12rpx; }
+.claim-progress-row > text:first-child { flex: 0 0 52rpx; }
+.claim-progress-track { flex: 1; height: 10rpx; border-radius: 999rpx; background: var(--ui-line); overflow: hidden; }
+.claim-progress-fill { height: 100%; border-radius: 999rpx; transition: width .2s ease-out; }
+.claim-progress-value { flex: 0 0 62rpx; color: var(--ui-ink); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .kv {
   display: flex;
   justify-content: space-between;

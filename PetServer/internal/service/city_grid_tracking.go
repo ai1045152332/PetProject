@@ -1,6 +1,10 @@
 package service
 
-import "petserver/internal/model"
+import (
+	"math"
+
+	"petserver/internal/model"
+)
 
 // 与小程序 utils/run-tracking.js 使用相同的计时、定位和速度阈值。
 const (
@@ -14,14 +18,12 @@ const (
 	cityGridMaxStepSpeedMPS   = 12
 	cityGridMinMovementMeters = 5
 	cityGridMinMovingSpeedMPS = 0.4 // 约 1.44 公里/小时，过滤静止 GPS 漂移
-	cityGridAnchorResetMeters = 2
 )
 
 type cityGridTracking struct {
 	city           string
 	speedSamples   []model.CityGridPoint
 	distanceAnchor model.CityGridPoint
-	anchorMovingMS int64
 	cell           model.CityGridCoordinate
 	cellSince      int64
 	cellAnchor     model.CityGridPoint
@@ -42,7 +44,6 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 	if len(t.speedSamples) == 0 || point.SegmentStart || gap > cityGridDwellMaxGapMS {
 		t.speedSamples = append(t.speedSamples[:0], point)
 		t.distanceAnchor = point
-		t.anchorMovingMS = 0
 		t.cell, t.cellSince = cell, point.TimestampMS
 		t.cellAnchor, t.cellDistance = point, 0
 		return 0, 0, 0, nil
@@ -64,7 +65,6 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 		t.cellDistance = 0
 		t.distanceAnchor = point
 		t.cellAnchor = point
-		t.anchorMovingMS = 0
 		return 0, 0, 0, nil
 	}
 
@@ -78,24 +78,17 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 			t.cellAnchor = point
 		}
 	}
-	if stepDistance*1000 >= cityGridMinMovingSpeedMPS*float64(gap) {
-		t.anchorMovingMS += gap
-	}
+	stepSeconds := stepDistance / math.Max(float64(gap)/1000, 0.001)
+	stepMoving := stepSeconds >= cityGridMinMovingSpeedMPS
 	distance := cityGridDistance(t.distanceAnchor, point)
-	movingElapsed := int64(0)
 	if distance >= cityGridMinMovementMeters {
 		t.distanceAnchor = point
-		if t.anchorMovingMS > 0 {
-			movingElapsed = t.anchorMovingMS
-		} else {
-			movingElapsed = gap
-		}
-		t.anchorMovingMS = 0
 	} else {
-		if distance < cityGridAnchorResetMeters {
-			t.anchorMovingMS = 0
-		}
 		distance = 0
+	}
+	var movingElapsed int64
+	if stepMoving {
+		movingElapsed = gap
 	}
 	if point.TimestampMS-t.cellSince < cityGridDwellMS && t.cellDistance < cityGridCellClaimMeters {
 		return distance, gap, movingElapsed, nil

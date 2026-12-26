@@ -11,7 +11,6 @@ const MAX_SPEED_MPS = 5;
 const MAX_STEP_SPEED_MPS = 12;
 const MIN_MOVEMENT_METERS = 5;
 const MIN_MOVING_SPEED_MPS = 0.4;
-const ANCHOR_RESET_METERS = 2;
 
 class RunTracking {
   constructor() {
@@ -21,7 +20,6 @@ class RunTracking {
   reset() {
     this.speedSamples = [];
     this.distanceAnchor = null;
-    this.anchorMovingMs = 0;
     this.cell = null;
     this.cellSince = 0;
     this.cellAnchor = null;
@@ -70,7 +68,6 @@ class RunTracking {
       this.cellDistance = 0;
       this.distanceAnchor = point;
       this.cellAnchor = point;
-      this.anchorMovingMs = 0;
       return { movingMs: 0, blocked: '移动过快，当前格子计时已重置' };
     }
 
@@ -86,25 +83,19 @@ class RunTracking {
         this.cellAnchor = point;
       }
     }
-    if (stepDistance * 1000 >= MIN_MOVING_SPEED_MPS * gap) {
-      this.anchorMovingMs += gap;
-    }
+    const stepSeconds = stepDistance / Math.max(gap / 1000, 0.001);
+    const stepMoving = stepSeconds >= MIN_MOVING_SPEED_MPS;
     const movement = grid.distanceMeters(this.distanceAnchor, point);
     const distance = movement >= MIN_MOVEMENT_METERS ? movement : 0;
-    let movingMs = 0;
     if (distance) {
       this.distanceAnchor = point;
-      movingMs = this.anchorMovingMs > 0 ? this.anchorMovingMs : gap;
-      this.anchorMovingMs = 0;
-    } else if (movement < ANCHOR_RESET_METERS) {
-      this.anchorMovingMs = 0;
     }
     const remainingMs = Math.max(0, DWELL_MS - (point.timestampMs - this.cellSince));
     const remainingMeters = Math.max(0, Math.ceil(CELL_CLAIM_DISTANCE_METERS - this.cellDistance));
     return {
       durationMs: gap,
       distance,
-      movingMs,
+      movingMs: stepMoving ? gap : 0,
       remainingMs,
       remainingMeters,
       claimed: remainingMs === 0 || this.cellDistance >= CELL_CLAIM_DISTANCE_METERS

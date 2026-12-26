@@ -25,6 +25,8 @@ Page({
     myAreaDisplay: null,
     pace: '--',
     nearbyRate: 0,
+    cityName: '北京市',
+    region: ['北京市', '北京市', '东城区'],
     testMode: false,
     positionKnown: false,
     canFinish: false,
@@ -62,6 +64,7 @@ Page({
     occupiedCells: 0,
     canShareResult: false,
     territoryStatus: '',
+    profileGatePending: false,
     draftNickname: '',
     authorizing: false,
     loginError: ''
@@ -81,6 +84,14 @@ Page({
   },
   initRun(testMode, startSimulation = true) {
     this.modeVersion = (this.modeVersion || 0) + 1;
+    const account = store.getProfile(false);
+    grid.useCity({ code: account.city || 'beijing', name: account.cityName || '北京市' });
+    if (!this.lastRealPosition && Number.isFinite(account.lastLatitude) && Number.isFinite(account.lastLongitude)) {
+      this.lastRealPosition = { latitude: account.lastLatitude, longitude: account.lastLongitude };
+    }
+    const region = account.province && account.cityName
+      ? [account.province, account.cityName, account.district || '']
+      : ['北京市', '北京市', '东城区'];
     this.cells = testMode ? store.getCells(true) : {};
     this.runPoints = [];
     this.serverCells = {};
@@ -118,11 +129,11 @@ Page({
     this.mockRoute = testMode ? loc.createMockRoute(loc.MOCK_START) : null;
     this.center = testMode ? loc.MOCK_START : (this.runPosition || { latitude: grid.ORIGIN.lat, longitude: grid.ORIGIN.lng });
     this.scale = 16;
-    const account = store.getProfile(false);
     const profile = store.getProfile(testMode);
     const needLogin = !testMode && !api.hasAuth();
     this.setData({
       testMode, positionKnown: !testMode && !!this.runPosition, canFinish: false, tracking: false,
+      cityName: grid.getCity().name, region,
       showNativeMap: supportsNativeMap(),
       rankStatus: '', friendRankStatus: '', friendNotice: '',
       mapStatus: '', canDiscardRun: false,
@@ -146,12 +157,8 @@ Page({
         this.loginWithWeChat();
         return;
       }
-      if (this.pendingRun) this.setData({ runBtnText: '重试上传', statusText: '有一条待上传战绩', canDiscardRun: true });
-      this.locateCurrent(false);
-      if (this.data.tab === 'city') this.loadCityRanks();
-      if (this.data.tab === 'friend') this.loadFriendRanks();
-      if (this.data.tab === 'card') this.loadTerritory();
-      this.redeemPendingInvite();
+      if (this.openProfileSetupIfNeeded(account)) return;
+      this.continueAfterProfileSetup();
     }
   },
   prepareTestRun() {
@@ -194,6 +201,51 @@ Page({
     this.stopRun();
     this.initRun(!this.data.testMode, false);
   },
+  chooseCity(e) {
+    if (this.data.testMode) {
+      toast('切回真实模式后选择城市');
+      return;
+    }
+    if (this.running || this.summary || this.uploading || this.authorizing || this.pendingRun) {
+      toast('请先结束并结算本次占地');
+      return;
+    }
+    const values = (e && e.detail && e.detail.value) || [];
+    const codes = (e && e.detail && e.detail.code) || [];
+    const province = values[0] || '';
+    const name = values[1] || values[0] || '北京市';
+    const district = values[2] || '';
+    const rawCode = String(codes[1] || codes[0] || '110000');
+    const code = codes[0] === '110000' || rawCode === '110000' ? 'beijing' : rawCode;
+    if (!/^(beijing|\d{6})$/.test(code)) {
+      toast('暂不支持该地区');
+      return;
+    }
+    grid.useCity({ code, name });
+    store.saveProfile({ city: code, cityName: name, province, district }, false);
+    this.cells = {};
+    this.serverCells = {};
+    this.serverPlayers = {};
+    this.serverRanks = [];
+    this.friendRanks = [];
+    this.lastCellsRequest = null;
+    this.setData({
+      cityName: name,
+      region: [province || name, name, district],
+      rankBoard: { podium: [], rows: [] },
+      rankStatus: '',
+      friendRankStatus: '',
+      friendNotice: ''
+    });
+    this.buildRender();
+    if (!this.data.needLogin) {
+      this.locateCurrent(false);
+      this.loadNearbyCells(true);
+      if (this.data.tab === 'city') this.loadCityRanks();
+      if (this.data.tab === 'friend') this.loadFriendRanks();
+      if (this.data.tab === 'card') this.loadTerritory();
+    }
+  },
   locateMe() { this.locateCurrent(true); },
   locateCurrent(notify) {
     const testMode = this.data.testMode;
@@ -203,6 +255,7 @@ Page({
       this.center = pos;
       if (fromGps && !testMode) {
         this.lastRealPosition = pos;
+        store.saveProfile({ lastLatitude: pos.latitude, lastLongitude: pos.longitude }, false);
         if (!this.runPoints.length) this.runPosition = pos;
       }
       this.setData({ positionKnown: true });
@@ -523,13 +576,15 @@ Page({
         });
       });
     }
+    const avatarMarkerSize = scaledMarkerSize(38, this.scale, 10, 64);
+    const locationMarkerSize = scaledMarkerSize(30, this.scale, 8, 52);
     const mapMarkers = territoryCenters.map((center, index) => ({
       id: index + 1,
       latitude: center.latitude,
       longitude: center.longitude,
       iconPath: center.avatarUrl,
-      width: 38,
-      height: 38,
+      width: avatarMarkerSize,
+      height: avatarMarkerSize,
       anchor: { x: 0.5, y: 0.5 },
       zIndex: 8
     }));
@@ -539,8 +594,8 @@ Page({
         latitude: position.latitude,
         longitude: position.longitude,
         iconPath: '/assets/location/location-' + this.data.colorIndex + '.png',
-        width: 30,
-        height: 30,
+        width: locationMarkerSize,
+        height: locationMarkerSize,
         anchor: { x: 0.5, y: 0.5 },
         zIndex: 20
       });
@@ -635,6 +690,7 @@ Page({
       const { playerId } = await api.login();
       if (version !== this.modeVersion) return;
       const previous = store.getProfile(false);
+      if (previous.playerId !== playerId) this.profilePromptShown = false;
       const account = previous.playerId === playerId ? {} : { nickname: '', avatarUrl: '' };
       const profile = store.saveProfile({ ...account, authorized: true, playerId }, false);
       this.setData({
@@ -644,12 +700,9 @@ Page({
         } : { statusText: '准备出发' })
       });
       this.refreshLatestResult();
-      this.locateCurrent(false);
-      if (this.data.tab === 'card') this.loadTerritory();
-      if (this.data.tab === 'city') this.loadCityRanks();
-      if (this.data.tab === 'friend') this.loadFriendRanks();
       this.buildRender();
-      this.redeemPendingInvite();
+      if (this.openProfileSetupIfNeeded(profile)) return;
+      this.continueAfterProfileSetup();
     } catch (err) {
       if (version === this.modeVersion) this.setData({
         statusText: '请先微信登录',
@@ -714,11 +767,35 @@ Page({
   },
   openAuthSheet() {
     if (this.data.needLogin || this.data.testMode || this.authorizing || this.running) return;
-    this.setData({ editingProfile: true, avatarPath: '', draftNickname: this.data.nickname, loginError: '' });
+    this.setData({ editingProfile: true, profileGatePending: false, avatarPath: '', draftNickname: this.data.nickname, loginError: '' });
+  },
+  openProfileSetupIfNeeded(profile) {
+    if (this.data.testMode || this.data.needLogin || this.profilePromptShown) return false;
+    if (profile && profile.nickname && profile.avatarUrl) return false;
+    this.profilePromptShown = true;
+    this.profileGatePending = true;
+    this.setData({
+      editingProfile: true, profileGatePending: true,
+      avatarPath: '', draftNickname: (profile && profile.nickname) || '', loginError: ''
+    });
+    return true;
+  },
+  continueAfterProfileSetup() {
+    if (this.data.testMode || this.data.needLogin) return;
+    this.profileGatePending = false;
+    if (this.pendingRun) this.setData({ runBtnText: '重试上传', statusText: '有一条待上传战绩', canDiscardRun: true });
+    this.locateCurrent(false);
+    if (this.data.tab === 'card') this.loadTerritory();
+    if (this.data.tab === 'city') this.loadCityRanks();
+    if (this.data.tab === 'friend') this.loadFriendRanks();
+    this.redeemPendingInvite();
   },
   closeProfile() {
     if (this.authorizing) return;
-    this.setData({ editingProfile: false, avatarPath: '', draftNickname: '', loginError: '' });
+    const continueAfterGate = this.profileGatePending;
+    this.profileGatePending = false;
+    this.setData({ editingProfile: false, profileGatePending: false, avatarPath: '', draftNickname: '', loginError: '' });
+    if (continueAfterGate) this.continueAfterProfileSetup();
   },
   onChooseAvatar(e) {
     const url = e && e.detail && e.detail.avatarUrl;
@@ -730,6 +807,10 @@ Page({
     const avatarPath = this.data.avatarPath;
     if (!nickname) {
       this.setData({ draftNickname: nickname, loginError: '请填写昵称' });
+      return;
+    }
+    if (!avatarPath && !this.data.avatarUrl) {
+      this.setData({ draftNickname: nickname, loginError: '请选择微信头像' });
       return;
     }
     const version = this.modeVersion;
@@ -744,11 +825,14 @@ Page({
         avatarUrl: api.avatarURL(saved.avatarUrl)
       }, false);
       this.setData({
-        editingProfile: false, avatarPath: '', draftNickname: '',
+        editingProfile: false, profileGatePending: false, avatarPath: '', draftNickname: '',
         nickname: profile.nickname, avatarUrl: profile.avatarUrl
       });
+      const continueAfterGate = this.profileGatePending;
+      this.profileGatePending = false;
       toast('资料已保存');
       this.buildRender();
+      if (continueAfterGate) this.continueAfterProfileSetup();
     } catch (err) {
       if (version === this.modeVersion) this.setData({ loginError: (err && err.message) || '保存失败，请重试' });
     } finally {
@@ -813,8 +897,8 @@ Page({
       if (!grid.inCity(pt)) {
         this.stopRun();
         this.wasRunning = false;
-        this.setData({ tracking: false, runBtnText: '开始占地', statusText: '线上占地目前仅支持北京' });
-        toast('当前位置超出北京服务范围');
+        this.setData({ tracking: false, runBtnText: '开始占地', statusText: '当前位置不在所选城市服务范围' });
+        toast('当前位置不在所选城市服务范围');
         return;
       }
       const last = this.runPoints[this.runPoints.length - 1];
@@ -898,7 +982,7 @@ Page({
     if (!keys.length) return Promise.resolve(true);
     const runId = this.activeRunId;
     const cells = keys.map(key => this.unreportedCells[key]);
-    const request = api.reportCells({ runId, city: grid.CITY, cells }).then(() => {
+    const request = api.reportCells({ runId, city: grid.getCity().code, cells }).then(() => {
       if (this.activeRunId !== runId) return true;
       keys.forEach(key => {
         delete this.unreportedCells[key];
@@ -1003,7 +1087,7 @@ Page({
       this.pendingRun = {
         run: {
           runId: this.activeRunId || newRunId(),
-          city: grid.CITY,
+          city: grid.getCity().code,
           points: this.runPoints.slice()
         }
       };
@@ -1024,7 +1108,7 @@ Page({
         }
       });
       const summary = Object.assign({}, result, {
-        playerId, testMode: false, cityName: '北京市', color: this.myColor,
+        playerId, testMode: false, cityName: this.data.cityName, color: this.myColor,
         time: formatTime(new Date(result.settledAtMs))
       });
       store.saveSyncedRun(summary);
@@ -1095,7 +1179,7 @@ Page({
       totalCells,
       area: totalCells * grid.CELL_AREA_M2,
       nearbyRate,
-      cityName: '北京市',
+      cityName: this.data.cityName,
       color: this.myColor,
       time: formatTime(new Date())
     };
@@ -1135,6 +1219,10 @@ function toast(title) {
 }
 function newRunId() {
   return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+function scaledMarkerSize(baseSize, scale, minSize, maxSize) {
+  const ratio = Math.pow(2, (Number(scale) || 16) - 16);
+  return Math.max(minSize, Math.min(maxSize, Math.round(baseSize * ratio)));
 }
 function formatPace(secondsPerKm) {
   const totalSeconds = Math.round(secondsPerKm);

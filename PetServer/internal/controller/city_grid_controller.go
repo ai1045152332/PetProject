@@ -215,10 +215,6 @@ func (c *CityGridController) territory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	city := r.URL.Query().Get("city")
-	if city != model.CityGridBeijing {
-		writeCityGridResult(w, nil, service.ErrCityGridInvalid)
-		return
-	}
 	cells, err := c.svc.CountTerritory(r.Context(), city, playerID)
 	writeCityGridResult(w, map[string]int{"totalCells": cells, "area": cells * model.CityGridCellArea}, err)
 }

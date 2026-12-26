@@ -424,6 +424,7 @@
   var center = { lat: 39.9920, lng: 116.3920 };
   var timer = null;
   var map = null, polygonLayer = null, gridLayer = null, runnerLayer = null, avatarLayer = null;
+  var markerStyleZoom = null;
   var avatarImages = {};
   var activeTab = 'run';
   var useFallback = false;
@@ -615,6 +616,7 @@
     return list;
   }
   function createLayers(){
+    markerStyleZoom = null;
     polygonLayer = new TMap.MultiPolygon({ map: map, styles: layerStyles(), geometries: [] });
     gridLayer = new TMap.MultiPolyline({
       map: map,
@@ -638,6 +640,33 @@
       styles: avatarStyles,
       geometries: []
     });
+    updateMarkerStyles();
+  }
+  function updateMarkerStyles(){
+    if (!map || typeof map.getZoom !== 'function') return;
+    var zoom = map.getZoom();
+    if (zoom === markerStyleZoom) return;
+    markerStyleZoom = zoom;
+    var ratio = Math.pow(2, zoom - 16);
+    var avatarSize = Math.max(10, Math.min(66, Math.round(40 * ratio)));
+    var runnerSize = Math.max(8, Math.min(52, Math.round(28 * ratio)));
+    if (runnerLayer){
+      runnerLayer.setStyles({
+        me: new TMap.MarkerStyle({
+          width:runnerSize, height:runnerSize, anchor:{x:runnerSize/2,y:runnerSize/2}, src: runnerIcon()
+        })
+      });
+    }
+    if (avatarLayer){
+      var styles = {};
+      PLAYERS.forEach(function(player){
+        if (!player.showAvatarOnGrid) return;
+        styles[player.id] = new TMap.MarkerStyle({
+          width:avatarSize, height:avatarSize, anchor:{x:avatarSize/2,y:avatarSize/2}, src: avatarIcon(player)
+        });
+      });
+      avatarLayer.setStyles(styles);
+    }
   }
   function destroyLayers(){
     [polygonLayer, gridLayer, runnerLayer, avatarLayer].forEach(function(l){
@@ -662,6 +691,7 @@
   }
   function renderTMap(){
     if (!polygonLayer) return;
+    updateMarkerStyles();
     var focus = map.getCenter();
     var c = cellOf(focus.lat, focus.lng);
     polygonLayer.setGeometries(territoryRects(c).map(function(rect){

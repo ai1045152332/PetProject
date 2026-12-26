@@ -1,14 +1,38 @@
 // 北京全域 100m×100m 网格（GCJ-02）
 // 格号按坐标实时计算，不预生成 164 万格；数据库只存被占领的格。
 
-const CITY = 'beijing';
-const ORIGIN = { lat: 39.9042, lng: 116.4074 }; // 北京基准点（天安门附近，GCJ-02）
+let CITY = 'beijing';
+let cityName = '北京市';
+const ORIGIN = { lat: 39.9042, lng: 116.4074 }; // 北京沿用历史原点，其他城市共用全国网格
 const M_PER_DEG_LAT = 111320;
-const M_PER_DEG_LNG = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
 const CELL_METERS = 100;
 const CELL_AREA_M2 = CELL_METERS * CELL_METERS;
-const LAT_STEP = CELL_METERS / M_PER_DEG_LAT;
-const LNG_STEP = CELL_METERS / M_PER_DEG_LNG;
+let M_PER_DEG_LNG = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
+let LAT_STEP = CELL_METERS / M_PER_DEG_LAT;
+let LNG_STEP = CELL_METERS / M_PER_DEG_LNG;
+const api = {};
+
+function useCity(city) {
+  const code = city && city.code ? String(city.code) : 'beijing';
+  const legacyBeijing = code === 'beijing' || code === '110000';
+  const originLat = legacyBeijing ? 39.9042 : 35;
+  const originLng = legacyBeijing ? 116.4074 : 105;
+  const referenceLat = legacyBeijing ? originLat : 35;
+  CITY = legacyBeijing ? 'beijing' : code;
+  cityName = city && city.name ? city.name : (legacyBeijing ? '北京市' : CITY);
+  ORIGIN.lat = originLat;
+  ORIGIN.lng = originLng;
+  M_PER_DEG_LNG = 111320 * Math.cos(referenceLat * Math.PI / 180);
+  LAT_STEP = CELL_METERS / M_PER_DEG_LAT;
+  LNG_STEP = CELL_METERS / M_PER_DEG_LNG;
+  api.CITY = CITY;
+  api.cityName = cityName;
+  api.M_PER_DEG_LNG = M_PER_DEG_LNG;
+  api.LAT_STEP = LAT_STEP;
+  api.LNG_STEP = LNG_STEP;
+}
+
+function getCity() { return { code: CITY, name: cityName }; }
 
 function formatArea(areaM2) {
   let value, unit;
@@ -81,8 +105,12 @@ function distanceMeters(a, b) {
 }
 
 function inCity(position) {
-  return position.latitude >= 39.4 && position.latitude <= 41.1 &&
-    position.longitude >= 115.4 && position.longitude <= 117.6;
+  if (CITY === 'beijing') {
+    return position.latitude >= 39.4 && position.latitude <= 41.1 &&
+      position.longitude >= 115.4 && position.longitude <= 117.6;
+  }
+  return position.latitude >= 18 && position.latitude <= 54 &&
+    position.longitude >= 73 && position.longitude <= 135;
 }
 
 // 根据地图缩放级别估算视野行列范围；scale 16 约 1km×1km，scale 15 约 2km×2km
@@ -232,9 +260,11 @@ function buildTerritoryCenters(cells, owner) {
   return centers;
 }
 
-module.exports = {
-  CITY, ORIGIN, CELL_METERS, CELL_AREA_M2, M_PER_DEG_LAT, M_PER_DEG_LNG, LAT_STEP, LNG_STEP,
+Object.assign(api, {
+  CITY, cityName, ORIGIN, CELL_METERS, CELL_AREA_M2, M_PER_DEG_LAT, M_PER_DEG_LNG, LAT_STEP, LNG_STEP,
   formatArea, areaToCells,
   cellOf, cellKey, parseKey, cellCenter, cellPoints, rectPoints,
-  distanceMeters, inCity, visibleRange, buildPolygons, buildGridLines, buildTerritoryCenters
-};
+  distanceMeters, inCity, useCity, getCity, visibleRange, buildPolygons, buildGridLines, buildTerritoryCenters
+});
+
+module.exports = api;

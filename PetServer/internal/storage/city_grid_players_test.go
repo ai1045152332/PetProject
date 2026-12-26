@@ -62,7 +62,7 @@ func TestCityGridAdminPlayers(t *testing.T) {
 		t.Fatalf("first page = %+v, err = %v", first, err)
 	}
 	player := first.Players[0]
-	if player.PlayerID != newID || player.Nickname != "小明_A" || player.Cells != 1 ||
+	if player.PlayerID != newID || player.Nickname != "小明_A" || player.Cells != 2 ||
 		player.FirstLoginMS == nil || *player.FirstLoginMS != 20 || player.LastLoginMS == nil || *player.LastLoginMS != 30 {
 		t.Fatalf("new player = %+v", player)
 	}

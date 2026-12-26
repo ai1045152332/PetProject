@@ -52,9 +52,9 @@ func (s *CityGridStore) AdminPlayers(ctx context.Context, query string, limit, o
 	)
 	SELECT (SELECT COUNT(*) FROM cgr_players), (SELECT COUNT(*) FROM matching), page.id,
 		COALESCE(page.nickname, ''), page.first_login_ms, page.last_login_ms,
-		(SELECT COUNT(*) FROM cgr_cells WHERE city = ?4 AND player_id = page.id)
+			(SELECT COUNT(*) FROM cgr_cells WHERE player_id = page.id)
 	FROM (SELECT 1) AS counts LEFT JOIN page ON true
-	ORDER BY page.id DESC`, query, limit, offset, model.CityGridBeijing)
+		ORDER BY page.id DESC`, query, limit, offset)
 	if err != nil {
 		return list, err
 	}

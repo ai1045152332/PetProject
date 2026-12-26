@@ -15,6 +15,7 @@ const (
 )
 
 type cityGridTracking struct {
+	city           string
 	speedSamples   []model.CityGridPoint
 	distanceAnchor model.CityGridPoint
 	cell           model.CityGridCoordinate
@@ -27,7 +28,7 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 		return 0, 0, 0, nil
 	}
 
-	cell := cityGridCellOf(point.Latitude, point.Longitude)
+	cell := cityGridCellOfCity(t.city, point.Latitude, point.Longitude)
 	var gap int64
 	if len(t.speedSamples) > 0 {
 		gap = point.TimestampMS - t.speedSamples[len(t.speedSamples)-1].TimestampMS

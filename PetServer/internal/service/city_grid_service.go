@@ -38,6 +38,7 @@ var (
 	ErrCityGridUnauthorized = errors.New("登录凭证无效或已过期")
 	ErrCityGridWeChat       = errors.New("微信登录服务暂不可用")
 	cityGridRunID           = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+	cityGridCityCode        = regexp.MustCompile(`^(beijing|[1-6][0-9]{5})$`)
 )
 
 type CityGridService struct {
@@ -124,18 +125,19 @@ func (s *CityGridService) Authenticate(ctx context.Context, token string) (int64
 }
 
 func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run model.CityGridRun) (model.CityGridSummary, error) {
-	if run.City != model.CityGridBeijing || !cityGridRunID.MatchString(run.RunID) || len(run.Points) < 2 || len(run.Points) > cityGridMaxPoints {
+	if !cityGridValidCity(run.City) || !cityGridRunID.MatchString(run.RunID) || len(run.Points) < 2 || len(run.Points) > cityGridMaxPoints {
 		return model.CityGridSummary{}, ErrCityGridInvalid
 	}
 	cells := make([]model.CityGridCoordinate, 0, len(run.Points))
 	seen := make(map[model.CityGridCoordinate]bool)
 	var tracking cityGridTracking
+	tracking.city = run.City
 	var distance float64
 	var duration int64
 	var movingDuration int64
 	for i, point := range run.Points {
-		if !cityGridInBeijing(point.Latitude, point.Longitude) || point.TimestampMS <= 0 {
-			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹点须在北京支持范围内并包含时间戳", ErrCityGridInvalid)
+		if !cityGridInCity(run.City, point.Latitude, point.Longitude) || point.TimestampMS <= 0 {
+			return model.CityGridSummary{}, fmt.Errorf("%w：轨迹点须在所选城市服务范围内并包含时间戳", ErrCityGridInvalid)
 		}
 		if i > 0 {
 			previous := run.Points[i-1]
@@ -178,21 +180,21 @@ func (s *CityGridService) SettleRun(ctx context.Context, playerID int64, run mod
 		return model.CityGridSummary{}, err
 	}
 	hash := sha256.Sum256(encoded)
-	return s.store.SettleRun(ctx, playerID, hash[:], cells, cityGridCellOf(last.Latitude, last.Longitude), model.CityGridSummary{
+	return s.store.SettleRun(ctx, playerID, hash[:], cells, cityGridCellOfCity(run.City, last.Latitude, last.Longitude), model.CityGridSummary{
 		RunID: run.RunID, City: run.City, Distance: int(math.Round(distance)), DurationMS: duration,
 		MovingDurationMS: movingDuration, SettledAtMS: now.UnixMilli(),
 	})
 }
 
 func (s *CityGridService) ReportCells(ctx context.Context, playerID int64, report model.CityGridCellReport) (model.CityGridCellReportResult, error) {
-	if report.City != model.CityGridBeijing || !cityGridRunID.MatchString(report.RunID) ||
+	if !cityGridValidCity(report.City) || !cityGridRunID.MatchString(report.RunID) ||
 		len(report.Cells) == 0 || len(report.Cells) > cityGridReportMaxCells {
 		return model.CityGridCellReportResult{}, ErrCityGridInvalid
 	}
 	cells := make([]model.CityGridCoordinate, 0, len(report.Cells))
 	seen := make(map[model.CityGridCoordinate]bool)
 	for _, cell := range report.Cells {
-		if !cityGridCellSupported(cell) {
+		if !cityGridCellSupportedInCity(report.City, cell) {
 			return model.CityGridCellReportResult{}, fmt.Errorf("%w：格子坐标无效", ErrCityGridInvalid)
 		}
 		if !seen[cell] {
@@ -205,20 +207,23 @@ func (s *CityGridService) ReportCells(ctx context.Context, playerID int64, repor
 }
 
 func (s *CityGridService) NearbyCells(ctx context.Context, city string, lat, lng float64, radius int) ([]model.CityGridCell, error) {
-	if city != model.CityGridBeijing || !cityGridInBeijing(lat, lng) || radius < 1 || radius > 24 {
+	if !cityGridValidCity(city) || !cityGridInCity(city, lat, lng) || radius < 1 || radius > 24 {
 		return nil, ErrCityGridInvalid
 	}
-	return s.store.NearbyCells(ctx, city, cityGridCellOf(lat, lng), radius)
+	return s.store.NearbyCells(ctx, city, cityGridCellOfCity(city, lat, lng), radius)
 }
 
 func (s *CityGridService) Leaderboard(ctx context.Context, city string, limit int) ([]model.CityGridRank, error) {
-	if city != model.CityGridBeijing || limit < 1 || limit > 100 {
+	if !cityGridValidCity(city) || limit < 1 || limit > 100 {
 		return nil, ErrCityGridInvalid
 	}
 	return s.store.Leaderboard(ctx, city, limit)
 }
 
 func (s *CityGridService) CountTerritory(ctx context.Context, city string, playerID int64) (int, error) {
+	if !cityGridValidCity(city) {
+		return 0, ErrCityGridInvalid
+	}
 	return s.store.CountTerritory(ctx, city, playerID)
 }
 
@@ -286,32 +291,62 @@ func (s *CityGridService) AcceptInvite(ctx context.Context, playerID int64, toke
 }
 
 func (s *CityGridService) FriendLeaderboard(ctx context.Context, playerID int64, city string, limit int) ([]model.CityGridRank, error) {
-	if city != model.CityGridBeijing || limit < 1 || limit > 100 {
+	if !cityGridValidCity(city) || limit < 1 || limit > 100 {
 		return nil, ErrCityGridInvalid
 	}
 	return s.store.FriendLeaderboard(ctx, playerID, city, limit)
 }
 
 func cityGridInBeijing(lat, lng float64) bool {
-	// 首版使用北京经纬度矩形范围。
 	return lat >= 39.4 && lat <= 41.1 && lng >= 115.4 && lng <= 117.6
 }
 
+func cityGridValidCity(city string) bool {
+	return cityGridCityCode.MatchString(city)
+}
+
+func cityGridGridParams(city string) (originLat, originLng, referenceLat float64) {
+	if city == model.CityGridBeijing {
+		return cityGridOriginLat, cityGridOriginLng, cityGridOriginLat
+	}
+	return 35, 105, 35
+}
+
+func cityGridInCity(city string, lat, lng float64) bool {
+	if !cityGridValidCity(city) {
+		return false
+	}
+	if city == model.CityGridBeijing {
+		return cityGridInBeijing(lat, lng)
+	}
+	return lat >= 18 && lat <= 54 && lng >= 73 && lng <= 135
+}
+
 func cityGridCellOf(lat, lng float64) model.CityGridCoordinate {
+	return cityGridCellOfCity(model.CityGridBeijing, lat, lng)
+}
+
+func cityGridCellOfCity(city string, lat, lng float64) model.CityGridCoordinate {
+	originLat, originLng, referenceLat := cityGridGridParams(city)
 	latStep := 100 / cityGridMetersDeg
-	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
+	lngStep := 100 / (cityGridMetersDeg * math.Cos(referenceLat*math.Pi/180))
 	return model.CityGridCoordinate{
-		Row: int(math.Floor((cityGridOriginLat - lat) / latStep)),
-		Col: int(math.Floor((lng - cityGridOriginLng) / lngStep)),
+		Row: int(math.Floor((originLat - lat) / latStep)),
+		Col: int(math.Floor((lng - originLng) / lngStep)),
 	}
 }
 
 func cityGridCellSupported(cell model.CityGridCoordinate) bool {
+	return cityGridCellSupportedInCity(model.CityGridBeijing, cell)
+}
+
+func cityGridCellSupportedInCity(city string, cell model.CityGridCoordinate) bool {
+	originLat, originLng, referenceLat := cityGridGridParams(city)
 	latStep := 100 / cityGridMetersDeg
-	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
-	lat := cityGridOriginLat - (float64(cell.Row)+0.5)*latStep
-	lng := cityGridOriginLng + (float64(cell.Col)+0.5)*lngStep
-	return cityGridInBeijing(lat, lng)
+	lngStep := 100 / (cityGridMetersDeg * math.Cos(referenceLat*math.Pi/180))
+	lat := originLat - (float64(cell.Row)+0.5)*latStep
+	lng := originLng + (float64(cell.Col)+0.5)*lngStep
+	return cityGridInCity(city, lat, lng)
 }
 
 func cityGridDistance(a, b model.CityGridPoint) float64 {

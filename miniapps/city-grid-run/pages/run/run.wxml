@@ -27,7 +27,9 @@
           </view>
           <view wx:if="{{positionKnown && tab === 'run'}}" class="runner" style="background:{{myColor}}"></view>
         </block>
-        <view class="city-pill"><view class="dot"></view><text>北京市</text></view>
+        <picker class="city-picker" mode="region" value="{{region}}" bindchange="chooseCity" disabled="{{testMode}}">
+          <view class="city-pill"><view class="dot"></view><text>{{cityName}}</text></view>
+        </picker>
         <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
         <view class="locate-btn" bindtap="locateMe">
           <view class="locate-halo">
@@ -87,13 +89,13 @@
             </view>
             <view wx:if="{{canDiscardRun}}" class="hint" bindtap="discardPendingRun">清除待上传战绩</view>
             <view wx:if="{{mapStatus}}" class="hint">{{mapStatus}}</view>
-            <view class="hint">{{testMode ? '使用模拟路线与本地测试存档。' : '在北京，散步时也能占地。'}}</view>
+            <view class="hint">{{testMode ? '使用模拟路线与本地测试存档。' : '在所选城市，散步时也能占地。'}}</view>
           </view>
 
           <view wx:elif="{{tab === 'city' || tab === 'friend'}}" class="pane leaderboard-pane">
             <view class="leaderboard">
               <view class="leaderboard-header">
-                <view class="leaderboard-title">{{tab === 'city' ? '北京市城市榜' : '好友榜'}}</view>
+                <view class="leaderboard-title">{{tab === 'city' ? cityName + '城市榜' : '好友榜'}}</view>
                 <text class="leaderboard-caption">{{tab === 'city' ? '占地面积 · 前 10 名' : '按占地面积排名'}}</text>
               </view>
               <view wx:if="{{!testMode && tab === 'friend'}}" class="friend-invite-card">
@@ -230,8 +232,8 @@
   <view wx:if="{{!testMode && ((needLogin && loginError) || editingProfile)}}" class="login-mask">
     <view class="login-card">
       <view class="login-logo">◎</view>
-      <view class="login-title">{{editingProfile ? '个人资料' : '微信登录'}}</view>
-      <view class="login-desc">{{editingProfile ? '点一下头像选择微信头像，点一下昵称选择微信昵称。' : '登录后即可记录移动里程和占领的格子。'}}</view>
+      <view class="login-title">{{editingProfile ? '完善个人信息' : '微信登录'}}</view>
+      <view class="login-desc">{{editingProfile ? (profileGatePending ? '登录成功，选择微信头像和昵称后开始占地。' : '点一下头像选择微信头像，点一下昵称选择微信昵称。') : '登录后即可记录移动里程和占领的格子。'}}</view>
       <form wx:if="{{editingProfile}}" class="login-form" bindsubmit="saveRunnerProfile">
         <button class="avatar-pick" open-type="chooseAvatar" bind:chooseavatar="onChooseAvatar" disabled="{{authorizing}}">
           <image wx:if="{{avatarPath || avatarUrl}}" class="avatar-img" src="{{avatarPath || avatarUrl}}" mode="aspectFill"></image>
@@ -242,7 +244,7 @@
       </form>
       <button wx:else class="login-btn" loading="{{authorizing}}" disabled="{{authorizing}}" bindtap="loginWithWeChat"><text>微信登录</text></button>
       <view wx:if="{{loginError}}" class="login-error">{{loginError}}</view>
-      <view wx:if="{{editingProfile}}" class="login-alt" bindtap="closeProfile">取消</view>
+      <view wx:if="{{editingProfile}}" class="login-alt" bindtap="closeProfile">{{profileGatePending ? '稍后再说' : '取消'}}</view>
       <view wx:else class="login-alt" bindtap="toggleTestMode">先体验测试模式</view>
     </view>
   </view>

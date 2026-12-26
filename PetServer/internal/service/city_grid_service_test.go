@@ -229,3 +229,52 @@ func TestCityGridPaceUsesMovingDuration(t *testing.T) {
 		t.Fatalf("pace summary = %+v", summary)
 	}
 }
+
+func TestCityGridSupportsOtherCities(t *testing.T) {
+	store, err := storage.NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Now()
+	hash := sha256.Sum256([]byte("shanghai-player"))
+	playerID, err := store.CreateSession(ctx, "shanghai-player", hash[:], now.UnixMilli(), now.Add(time.Hour).UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const city = "310000"
+	const latitude = 31.2304
+	const longitude = 121.4737
+	accuracy := 5.0
+	firstAt := now.Add(-time.Minute).UnixMilli()
+	point := func(offset int64) model.CityGridPoint {
+		return model.CityGridPoint{
+			Latitude: latitude, Longitude: longitude, TimestampMS: firstAt + offset, Accuracy: &accuracy,
+		}
+	}
+	svc := NewCityGridService(store, "app", "secret")
+	summary, err := svc.SettleRun(ctx, playerID, model.CityGridRun{
+		RunID: "shanghai-run-1",
+		City:  city,
+		Points: []model.CityGridPoint{
+			point(0),
+			point(10000),
+			point(20000),
+		},
+	})
+	if err != nil || summary.City != city || summary.NewCells != 1 || summary.TotalCells != 1 {
+		t.Fatalf("shanghai summary = %+v, %v", summary, err)
+	}
+	ranks, err := svc.Leaderboard(ctx, city, 10)
+	if err != nil || len(ranks) != 1 || ranks[0].PlayerID != playerID {
+		t.Fatalf("shanghai leaderboard = %+v, %v", ranks, err)
+	}
+	cells, err := svc.NearbyCells(ctx, city, latitude, longitude, 10)
+	if err != nil || len(cells) != 1 {
+		t.Fatalf("shanghai nearby = %+v, %v", cells, err)
+	}
+	if _, err := svc.Leaderboard(ctx, "unknown", 10); !errors.Is(err, ErrCityGridInvalid) {
+		t.Fatalf("unsupported city error = %v", err)
+	}
+}

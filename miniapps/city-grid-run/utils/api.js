@@ -80,7 +80,7 @@ function reportCells(report) { return authorized('/runs/cells', 'POST', report);
 
 async function nearbyCells(position, radius) {
   const { latitude, longitude } = position;
-  const response = await authorized('/cells', 'GET', { city: grid.CITY, radius, latitude, longitude });
+  const response = await authorized('/cells', 'GET', { city: grid.getCity().code, radius, latitude, longitude });
   response.result = response.result.map(cell => Object.assign({}, cell, {
     avatarUrl: avatarURL(cell.avatarUrl)
   }));
@@ -92,13 +92,13 @@ function avatarURL(path) {
 }
 
 async function leaderboard() {
-  const { playerId, result } = await authorized('/leaderboard', 'GET', { city: grid.CITY, limit: CITY_RANK_LIMIT });
+  const { playerId, result } = await authorized('/leaderboard', 'GET', { city: grid.getCity().code, limit: CITY_RANK_LIMIT });
   return { playerId, result: result.map(entry => Object.assign({}, entry, { avatarUrl: avatarURL(entry.avatarUrl) })) };
 }
 
 async function friendLeaderboard() {
   const { playerId, result } = await authorized('/friends/leaderboard', 'GET', {
-    city: grid.CITY,
+    city: grid.getCity().code,
     limit: FRIEND_RANK_LIMIT
   });
   return { playerId, result: result.map(entry => Object.assign({}, entry, { avatarUrl: avatarURL(entry.avatarUrl) })) };
@@ -112,7 +112,7 @@ function acceptInvite(inviteToken) {
   return authorized('/friends/accept', 'POST', { inviteToken });
 }
 
-function territory() { return authorized('/territory', 'GET', { city: grid.CITY }); }
+function territory() { return authorized('/territory', 'GET', { city: grid.getCity().code }); }
 
 function preferences() {
   return authorized('/preferences', 'GET', {});

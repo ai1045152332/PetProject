@@ -1,8 +1,8 @@
-<view class="result-page">
+<view class="result-page {{ceremonyActive ? 'is-fresh' : ''}}">
   <view class="result-top">
-    <button class="result-back" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text>返回</button>
+    <button class="result-back" hover-class="tap-fade" aria-label="返回" bindtap="goBack"><text class="back-chevron"></text>返回</button>
     <view class="result-mode">{{testMode ? '模拟占地' : '户外占地'}}</view>
-    <view wx:if="{{summary.time}}" class="result-time">{{summary.time}}</view>
+    <view wx:if="{{summary.time}}" class="result-time">{{summary.cityName}} · {{summary.time}}</view>
   </view>
 
   <view wx:if="{{canShareRun}}" class="result-scroll">
@@ -11,8 +11,39 @@
         <text>我占领了</text>
         <view class="result-swatch" style="background:{{myColor}}"></view>
       </view>
-      <view class="result-amount"><text>{{summary.occupiedCells}}</text><text class="result-unit">个格子</text></view>
-      <view class="result-caption">{{summary.newCells > 0 ? '本次新增 ' + summary.newArea.text : '本次没有新占领的格子'}}</view>
+      <view class="result-amount"><text>{{displayOccupiedCells}}</text><text class="result-unit">个格子</text></view>
+      <view class="result-fun-pill">{{summary.areaComparison}}</view>
+      <view class="result-caption">{{summary.newCells > 0 ? '本次新增 ' + summary.newArea.text + (summary.newAreaComparison ? ' · ' + summary.newAreaComparison : '') : '本次没有新占领的格子'}}</view>
+
+      <view class="territory-preview">
+        <view class="territory-grid">
+          <view
+            wx:for="{{territoryCells}}"
+            wx:key="key"
+            class="territory-cell {{item.kind}}"
+            style="{{item.kind === 'new' ? 'background:' + myColor + ';animation-delay:' + item.delay + 'ms' : (item.kind === 'owned' ? 'background:' + myColorSoft : '')}}"
+          ></view>
+        </view>
+        <view wx:if="{{hasNewPreviewCells || hasOwnedPreviewCells}}" class="territory-legend">
+          <view wx:if="{{hasNewPreviewCells}}" class="legend-item">
+            <view class="legend-dot" style="background:{{myColor}}"></view>
+            <text>本次新占</text>
+          </view>
+          <view wx:if="{{hasOwnedPreviewCells}}" class="legend-item">
+            <view class="legend-dot" style="background:{{myColorSoft}}"></view>
+            <text>已有地盘</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{highlights.length}}" class="result-highlights">
+      <view
+        wx:for="{{highlights}}"
+        wx:key="label"
+        class="highlight-badge tone-{{item.tone}}"
+        style="animation-delay:{{index * 90}}ms"
+      >{{item.label}}</view>
     </view>
 
     <view class="result-section-title">本次移动</view>
@@ -34,13 +65,19 @@
     <view class="result-section-title">地盘</view>
     <view class="result-territory">
       <view class="territory-row"><text>累计占领</text><text class="territory-value">{{summary.areaDisplay.text}}</text></view>
+      <view class="territory-row"><text>面积换算</text><text class="territory-value">{{summary.areaShortComparison}}</text></view>
       <view class="territory-row"><text>周边占领率</text><text class="territory-value">{{summary.nearbyRate}}%</text></view>
     </view>
   </view>
   <view wx:else class="result-empty">暂无占地记录</view>
 
   <view class="result-footer">
-    <button wx:if="{{canShareRun}}" class="btn btn-primary" open-type="share">分享战绩</button>
-    <button class="btn btn-ghost" bindtap="goBack">{{fromHistory ? '返回我的' : '返回地图'}}</button>
+    <block wx:if="{{canShareRun}}">
+      <button class="btn btn-ghost" hover-class="btn-pressed" loading="{{generatingPoster}}" disabled="{{generatingPoster}}" bindtap="savePoster">{{generatingPoster ? '生成中…' : '保存海报'}}</button>
+      <button class="btn btn-primary" hover-class="btn-pressed" open-type="share">分享战绩</button>
+    </block>
+    <button wx:else class="btn btn-ghost" hover-class="btn-pressed" bindtap="goBack">{{fromHistory ? '返回我的' : '返回地图'}}</button>
   </view>
+
+  <canvas id="poster-canvas" type="2d" class="poster-canvas"></canvas>
 </view>

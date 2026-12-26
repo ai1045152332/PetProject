@@ -32,7 +32,10 @@ func TestCityGridAdminPlayers(t *testing.T) {
 	}
 	defer store.Close()
 	initial, err := store.AdminPlayers(ctx, "", 10, 0)
-	if err != nil || len(initial.Players) != 1 || initial.Players[0].FirstLoginMS != nil || initial.Players[0].LastLoginMS != nil {
+	if err != nil || len(initial.Players) != 1 || initial.Players[0].Nickname != "玩家 1" ||
+		initial.Players[0].ColorIndex == nil || *initial.Players[0].ColorIndex != 1 ||
+		initial.Players[0].ShowAvatarOnGrid == nil || *initial.Players[0].ShowAvatarOnGrid ||
+		initial.Players[0].FirstLoginMS != nil || initial.Players[0].LastLoginMS != nil {
 		t.Fatalf("legacy players = %+v, err = %v", initial, err)
 	}
 	legacyID, err := store.CreateSession(ctx, "legacy-openid", []byte("legacy-session"), 10, 1000)
@@ -98,8 +101,8 @@ func TestCityGridAdminPlayers(t *testing.T) {
 	}
 	player = second.Players[0]
 	if player.PlayerID != legacyID || player.Nickname != "玩家 1" || player.Cells != 0 ||
-		player.Cities == nil || len(player.Cities) != 0 || player.ColorIndex != nil ||
-		player.ShowAvatarOnGrid != nil || player.LastSettledAtMS != nil ||
+		player.Cities == nil || len(player.Cities) != 0 || player.ColorIndex == nil || *player.ColorIndex != 1 ||
+		player.ShowAvatarOnGrid == nil || *player.ShowAvatarOnGrid || player.LastSettledAtMS != nil ||
 		player.FirstLoginMS != nil || player.LastLoginMS == nil || *player.LastLoginMS != 10 {
 		t.Fatalf("legacy player after login = %+v", player)
 	}

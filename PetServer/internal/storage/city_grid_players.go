@@ -33,6 +33,21 @@ func initCityGridSchema(db *sql.DB) error {
 			}
 		}
 	}
+	// Every player has usable defaults, including accounts created before
+	// defaults were initialized with the player row.
+	if _, err := tx.ExecContext(ctx, `UPDATE cgr_profiles
+		SET nickname = printf('玩家 %d', player_id)
+		WHERE trim(nickname) = ''`); err != nil {
+		return fmt.Errorf("补齐玩家默认昵称: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO cgr_profiles(player_id, nickname, avatar_version)
+		SELECT id, printf('玩家 %d', id), 0 FROM cgr_players`); err != nil {
+		return fmt.Errorf("初始化玩家默认昵称: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO cgr_preferences(player_id, color_index, show_avatar_on_grid)
+		SELECT id, id % ?, 0 FROM cgr_players`, model.CityGridColorCount); err != nil {
+		return fmt.Errorf("初始化玩家默认颜色: %w", err)
+	}
 	return tx.Commit()
 }
 

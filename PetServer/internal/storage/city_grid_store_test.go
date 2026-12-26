@@ -9,6 +9,42 @@ import (
 	"petserver/internal/model"
 )
 
+func TestCityGridNewPlayersReceiveDefaultProfileAndColor(t *testing.T) {
+	store, err := NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		openID    string
+		token     string
+		wantColor int
+	}{
+		{openID: "first-player", token: "first-token", wantColor: 1},
+		{openID: "second-player", token: "second-token", wantColor: 2},
+	} {
+		playerID, err := store.CreateSession(ctx, tc.openID, []byte(tc.token), 1, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nickname, avatarVersion, err := store.Profile(ctx, playerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if nickname != defaultCityGridNickname(playerID) || avatarVersion != 0 {
+			t.Fatalf("player %d defaults = nickname %q, avatar version %d", playerID, nickname, avatarVersion)
+		}
+		prefs, err := store.Preferences(ctx, playerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if prefs.ColorIndex != tc.wantColor || prefs.ShowAvatarOnGrid {
+			t.Fatalf("player %d preferences = %+v, want default color %d", playerID, prefs, tc.wantColor)
+		}
+	}
+}
+
 func TestCityGridPreferencesVisibleToOtherPlayers(t *testing.T) {
 	store, err := NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
 	if err != nil {

@@ -122,6 +122,14 @@ func (s *CityGridStore) CreateSession(ctx context.Context, openID string, tokenH
 	if err != nil {
 		return 0, err
 	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO cgr_profiles(player_id, nickname, avatar_version)
+		VALUES (?, ?, 0)`, playerID, defaultCityGridNickname(playerID)); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO cgr_preferences(player_id, color_index, show_avatar_on_grid)
+		VALUES (?, ?, 0)`, playerID, defaultCityGridColorIndex(playerID)); err != nil {
+		return 0, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM cgr_sessions WHERE expires_ms <= ?`, nowMS); err != nil {
 		return 0, err
 	}
@@ -129,6 +137,14 @@ func (s *CityGridStore) CreateSession(ctx context.Context, openID string, tokenH
 		return 0, err
 	}
 	return playerID, tx.Commit()
+}
+
+func defaultCityGridNickname(playerID int64) string {
+	return fmt.Sprintf("玩家 %d", playerID)
+}
+
+func defaultCityGridColorIndex(playerID int64) int {
+	return int(playerID % int64(model.CityGridColorCount))
 }
 
 func (s *CityGridStore) SessionPlayer(ctx context.Context, tokenHash []byte, nowMS int64) (int64, error) {
@@ -321,7 +337,7 @@ func (s *CityGridStore) Leaderboard(ctx context.Context, city string, limit int)
 		}
 		rank.Rank = len(ranks) + 1
 		if rank.Name == "" {
-			rank.Name = fmt.Sprintf("玩家 %d", rank.PlayerID)
+			rank.Name = defaultCityGridNickname(rank.PlayerID)
 		}
 		rank.Area = rank.Cells * model.CityGridCellArea
 		ranks = append(ranks, rank)
@@ -409,7 +425,7 @@ func (s *CityGridStore) FriendLeaderboard(ctx context.Context, viewerID int64, c
 		}
 		rank.Rank = len(ranks) + 1
 		if rank.Name == "" {
-			rank.Name = fmt.Sprintf("玩家 %d", rank.PlayerID)
+			rank.Name = defaultCityGridNickname(rank.PlayerID)
 		}
 		rank.Area = rank.Cells * model.CityGridCellArea
 		ranks = append(ranks, rank)

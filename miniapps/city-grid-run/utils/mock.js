@@ -23,6 +23,8 @@ const FRIEND_RANK_EXTRAS = ['小满', '阿森', '晴天', '米粒', '橙子', '�
   '豆包', '池鱼', '雪球', '星河', '小宇', '暖阳', '林林', '默默', '团子'].map((name, i) => ({
   id: 'friend-' + i, name, color: colors.runnerColor(i + 6), cells: 19 - i
 }));
+const SEASON_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 function seedNearby(cells, center) {
   const c = grid.cellOf(center.latitude, center.longitude);
@@ -84,4 +86,16 @@ function buildRanks(cells, myColorIndex, friendLimit = FRIEND_PAGE_SIZE) {
   };
 }
 
-module.exports = { RIVALS, FRIEND_PAGE_SIZE, seedNearby, grabNearby, countPlayerCells, buildRanks };
+function seasonData(nowMS = Date.now()) {
+  const local = new Date(nowMS + BEIJING_OFFSET_MS);
+  const daysSinceMonday = (local.getUTCDay() + 6) % 7;
+  const localMidnightUTC = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const startsAtMs = localMidnightUTC - BEIJING_OFFSET_MS - daysSinceMonday * 24 * 60 * 60 * 1000;
+  return {
+    current: { number: 1, startsAtMs, endsAtMs: startsAtMs + SEASON_WEEK_MS },
+    previous: null,
+    rewards: []
+  };
+}
+
+module.exports = { RIVALS, FRIEND_PAGE_SIZE, seedNearby, grabNearby, countPlayerCells, buildRanks, seasonData };

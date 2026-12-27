@@ -129,8 +129,8 @@
               </view>
               <view class="leaderboard-header">
                 <view class="leaderboard-title">{{tab === 'city' ? cityName + '城市榜' : '好友榜'}}</view>
-                <text wx:if="{{tab === 'city'}}" class="leaderboard-caption">{{testMode ? '占地面积' : '赛季面积'}} · 前 10 名</text>
-                <text wx:else class="leaderboard-caption">{{testMode ? '按占地面积排名' : '按赛季面积排名'}}</text>
+                <text wx:if="{{tab === 'city'}}" class="leaderboard-caption">{{testMode && !previewSimulation ? '占地面积' : '赛季面积'}} · 前 10 名</text>
+                <text wx:else class="leaderboard-caption">{{testMode && !previewSimulation ? '按占地面积排名' : '按赛季面积排名'}}</text>
               </view>
               <view wx:if="{{tab === 'friend'}}" class="friend-invite-card">
                 <view class="friend-invite-copy">

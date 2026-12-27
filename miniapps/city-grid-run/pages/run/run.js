@@ -223,6 +223,9 @@ Page({
       statusText: needLogin ? '正在登录微信' : (outsideCity ? '当前位置不在' + selectedCity.name + '，可查看榜单' : '准备出发')
     });
     this.refreshColor();
+    if (previewSimulation) {
+      this.setData(seasonView(mock.seasonData(), 1, this.cityContext, this.myColor));
+    }
     this.refreshLatestResult();
     this.buildRender();
     if (api.hasAuth()) this.loadPreferences();
@@ -677,6 +680,10 @@ Page({
     }
   },
   openSeasonHistory() {
+    if (this.data.previewSimulation) {
+      toast('预览环境暂未模拟历史赛季');
+      return;
+    }
     wx.navigateTo({ url: '/pages/season-history/season-history' });
   },
   async loadSeason() {

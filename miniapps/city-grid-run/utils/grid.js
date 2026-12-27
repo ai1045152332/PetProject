@@ -13,6 +13,7 @@ const CELL_AREA_M2 = CELL_METERS * CELL_METERS;
 const HEX_RADIUS_M = Math.sqrt(2 * CELL_AREA_M2 / (3 * Math.sqrt(3)));
 const HEX_WIDTH_M = Math.sqrt(3) * HEX_RADIUS_M;
 const HEX_ROW_STEP_M = 1.5 * HEX_RADIUS_M;
+const HEX_FILL_SCALE = 1.012;
 let M_PER_DEG_LNG = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
 let LAT_STEP = CELL_METERS / M_PER_DEG_LAT;
 let LNG_STEP = CELL_METERS / M_PER_DEG_LNG;
@@ -115,15 +116,16 @@ function cellPoints(row, col) {
   return hexPoints(row, col);
 }
 
-function hexPoints(row, col) {
+function hexPoints(row, col, scale = 1) {
   const center = cellCenter(row, col);
-  const halfWidth = HEX_WIDTH_M / 2;
-  const halfRadius = HEX_RADIUS_M / 2;
+  const radius = HEX_RADIUS_M * scale;
+  const halfWidth = HEX_WIDTH_M * scale / 2;
+  const halfRadius = radius / 2;
   const offsets = [
-    [0, HEX_RADIUS_M],
+    [0, radius],
     [halfWidth, halfRadius],
     [halfWidth, -halfRadius],
-    [0, -HEX_RADIUS_M],
+    [0, -radius],
     [-halfWidth, -halfRadius],
     [-halfWidth, halfRadius]
   ];
@@ -177,7 +179,7 @@ function visibleRange(center, scale) {
   };
 }
 
-// 每个逻辑格绘制为一个等面积正六边形。填充同色描边，避免相邻半透明格出现细缝。
+// 每个逻辑格绘制为一个等面积正六边形。填充轻微外扩，避免相邻半透明格出现细缝。
 function buildPolygons(cells, center, scale, colorMap) {
   const range = visibleRange(center, scale);
   const items = [];
@@ -198,17 +200,17 @@ function buildPolygons(cells, center, scale, colorMap) {
     owner: item.owner
   }));
   const polygons = hexCells.map(cell => ({
-    points: cell.points,
+    points: hexPoints(cell.row, cell.col, HEX_FILL_SCALE),
     fillColor: cell.fillColor,
-    strokeColor: cell.fillColor,
-    strokeWidth: 1
+    strokeColor: '#00000000',
+    strokeWidth: 0
   }));
   return { polygons, hexCells, range };
 }
 
 // 仅外轮廓加粗：自己的外轮廓为实线，其他玩家为虚线；同色内部格使用细线。
 function buildGridLines(cells, range, scale, colorMap) {
-  const lines = [];
+  const edges = [];
   const seenEdges = new Set();
   const visible = [];
   Object.keys(cells).forEach(key => {
@@ -234,33 +236,98 @@ function buildGridLines(cells, range, scale, colorMap) {
       const sameOwner = neighborOwner === cell.owner;
       const hasMine = cell.owner === 'me' || neighborOwner === 'me';
       const hasCurrent = cell.owner === 'current' || neighborOwner === 'current';
-      let color, width, dottedLine;
+      let color, width, dottedLine, group;
       if (sameOwner) {
-        if (scale < 16) return;
-        color = colorMap[cell.owner].stroke.slice(0, 7) + '38';
+        if (scale < 15) return;
+        color = colorMap[cell.owner].stroke.slice(0, 7) + '30';
         width = 1;
         dottedLine = false;
+        group = 'internal:' + cell.owner;
       } else if (hasMine) {
         color = colorMap.me.stroke;
-        width = 4;
+        width = 5;
         dottedLine = false;
+        group = 'boundary:me';
       } else if (hasCurrent) {
         color = colorMap.current.stroke;
         width = 2;
         dottedLine = false;
+        group = 'boundary:current';
       } else {
         color = colorMap[cell.owner].stroke;
-        width = 3;
+        width = 4;
         dottedLine = true;
+        group = 'boundary:' + cell.owner;
       }
-      lines.push({
-        points: [points[edge], points[(edge + 1) % points.length]],
+      const start = points[edge];
+      const end = points[(edge + 1) % points.length];
+      edges.push({
+        start,
+        end,
+        startKey: gridPointKey(start),
+        endKey: gridPointKey(end),
         color,
         width,
         dottedLine,
-        zIndex: hasMine ? 3 : 2
+        zIndex: hasMine ? 3 : 2,
+        group: group + ':' + color + ':' + width
       });
     });
+  });
+  return joinGridEdges(edges);
+}
+
+function gridPointKey(point) {
+  return point.latitude.toFixed(9) + ',' + point.longitude.toFixed(9);
+}
+
+// 相邻边界线合并成连续路径，保证粗实线拐角完整、虚线节奏跨格连续。
+function joinGridEdges(edges) {
+  const groups = new Map();
+  edges.forEach((edge, index) => {
+    if (!groups.has(edge.group)) groups.set(edge.group, []);
+    groups.get(edge.group).push(index);
+  });
+  const lines = [];
+  groups.forEach(indices => {
+    const remaining = new Set(indices);
+    const adjacency = new Map();
+    indices.forEach(index => {
+      const edge = edges[index];
+      if (!adjacency.has(edge.startKey)) adjacency.set(edge.startKey, []);
+      if (!adjacency.has(edge.endKey)) adjacency.set(edge.endKey, []);
+      adjacency.get(edge.startKey).push(index);
+      adjacency.get(edge.endKey).push(index);
+    });
+    const nextEdge = vertexKey => (adjacency.get(vertexKey) || []).find(index => remaining.has(index));
+    while (remaining.size) {
+      const firstIndex = remaining.values().next().value;
+      const firstEdge = edges[firstIndex];
+      remaining.delete(firstIndex);
+      const points = [firstEdge.start, firstEdge.end];
+      while (true) {
+        const index = nextEdge(gridPointKey(points[points.length - 1]));
+        if (index === undefined) break;
+        remaining.delete(index);
+        const edge = edges[index];
+        points.push(edge.startKey === gridPointKey(points[points.length - 1]) ? edge.end : edge.start);
+      }
+      while (true) {
+        const index = nextEdge(gridPointKey(points[0]));
+        if (index === undefined) break;
+        remaining.delete(index);
+        const edge = edges[index];
+        points.unshift(edge.endKey === gridPointKey(points[0]) ? edge.start : edge.end);
+      }
+      const style = edges[firstIndex];
+      lines.push({
+        points,
+        color: style.color,
+        width: style.width,
+        dottedLine: style.dottedLine,
+        zIndex: style.zIndex
+      });
+    }
   });
   return lines;
 }

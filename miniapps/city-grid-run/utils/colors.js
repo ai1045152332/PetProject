@@ -63,11 +63,11 @@ function colorChoices() {
 function buildColorMap(myColorIndex, rivals) {
   const map = {};
   map.me = {
-    fill: withAlpha(getColor(myColorIndex).hex, 0x4A),
-    stroke: withAlpha(getColor(myColorIndex).hex, 0xC7)
+    fill: withAlpha(getColor(myColorIndex).hex, 0x34),
+    stroke: withAlpha(getColor(myColorIndex).hex, 0xE0)
   };
   (rivals || []).forEach(p => {
-    map[p.id] = { fill: withAlpha(p.color, 0x38), stroke: withAlpha(p.color, 0xC7) };
+    map[p.id] = { fill: withAlpha(p.color, 0x28), stroke: withAlpha(p.color, 0xD6) };
   });
   return map;
 }

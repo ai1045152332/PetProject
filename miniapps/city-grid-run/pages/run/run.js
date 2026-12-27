@@ -838,21 +838,26 @@ Page({
         bg: hexToRgba(p.fillColor)
       };
     });
-    const viewLines = (lines || []).map((line, key) => {
-      const [start, end] = line.points.map(project);
-      const dx = end.x - start.x;
-      const dy = end.y - start.y;
-      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
-      return {
-        key,
-        left: calcCenter((start.x + end.x) / 2),
-        top: calcCenter((start.y + end.y) / 2),
-        width: Math.hypot(dx, dy).toFixed(6) + 'vw',
-        color: hexToRgba(line.color),
-        lineWidth: line.width,
-        dotted: line.dottedLine,
-        transform: 'translate(-50%, -50%) rotate(' + angle.toFixed(3) + 'deg)'
-      };
+    const viewLines = [];
+    (lines || []).forEach(line => {
+      const projected = line.points.map(project);
+      for (let index = 1; index < projected.length; index++) {
+        const start = projected[index - 1];
+        const end = projected[index];
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+        viewLines.push({
+          key: viewLines.length,
+          left: calcCenter((start.x + end.x) / 2),
+          top: calcCenter((start.y + end.y) / 2),
+          width: Math.hypot(dx, dy).toFixed(6) + 'vw',
+          color: hexToRgba(line.color),
+          lineWidth: line.width,
+          dotted: line.dottedLine,
+          transform: 'translate(-50%, -50%) rotate(' + angle.toFixed(3) + 'deg)'
+        });
+      }
     });
     const viewAvatars = (territoryCenters || []).map((center, index) => {
       const point = project(center);

@@ -243,6 +243,10 @@
                   <text>模式</text>
                   <button class="profile-edit" bindtap="toggleTestMode" disabled="{{authorizing}}">{{testMode ? '切换真实模式' : '切换测试模式'}}</button>
                 </view>
+                <view class="kv profile-setting profile-setting-link" bindtap="openPrivacyGuide" aria-role="button" aria-label="查看隐私与数据说明">
+                  <text>隐私与数据说明</text>
+                  <view class="profile-chevron" aria-hidden="true"></view>
+                </view>
               </view>
             </view>
           </view>

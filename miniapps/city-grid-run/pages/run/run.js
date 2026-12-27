@@ -1478,6 +1478,9 @@ Page({
   showFeatureComingSoon() {
     toast('功能开发中');
   },
+  openPrivacyGuide() {
+    wx.navigateTo({ url: '/pages/privacy/privacy' });
+  },
   saveTestRun() {
     store.saveCells(this.cells, true);
     const totalCells = store.countCells(this.cells, 'me');

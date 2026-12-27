@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>隐私与数据说明 · 城格跑</title>
+<style>
+:root {
+  --accent: #3d82f6;
+  --accent-soft: #edf4ff;
+  --ink: #1c1c1e;
+  --text: #656a73;
+  --surface: #f2f2f7;
+  --line: rgba(60, 60, 67, .13);
+  --green: #16a36a;
+  --orange: #d97706;
+}
+* { box-sizing: border-box; }
+html { background: var(--surface); }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--surface);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+.page {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px calc(40px + env(safe-area-inset-bottom));
+}
+.hero {
+  padding: 8px 6px 20px;
+}
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+h1 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.22;
+  letter-spacing: -.02em;
+}
+.intro {
+  margin: 12px 0 0;
+  color: var(--text);
+  font-size: 15px;
+}
+.summary {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+  padding: 18px;
+  border: 1px solid rgba(61, 130, 246, .15);
+  border-radius: 22px;
+  background: linear-gradient(145deg, #f4f9ff, #edf4ff);
+}
+.shield {
+  position: relative;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 46px;
+  border-radius: 14px 14px 18px 18px;
+  background: var(--accent);
+  box-shadow: 0 8px 20px rgba(61, 130, 246, .24);
+}
+.shield::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 16px;
+  height: 9px;
+  border-bottom: 3px solid #fff;
+  border-left: 3px solid #fff;
+  transform: rotate(-45deg);
+}
+.summary strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 16px;
+}
+.summary span {
+  display: block;
+  color: #4f5f78;
+  font-size: 13px;
+}
+.card {
+  margin-top: 14px;
+  padding: 20px 18px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+}
+.card-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 800;
+}
+.icon.green { background: #eaf8f1; color: var(--green); }
+.icon.orange { background: #fff5e8; color: var(--orange); }
+h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.lead {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 14px;
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows li {
+  position: relative;
+  padding: 11px 0 11px 18px;
+  border-top: 1px solid var(--line);
+  color: #41454d;
+  font-size: 14px;
+}
+.rows li:first-child { border-top: 0; }
+.rows li::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.rows b { color: var(--ink); font-weight: 650; }
+.notice {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid #f1dfb9;
+  border-radius: 20px;
+  background: #fffaf0;
+  color: #6d5324;
+  font-size: 14px;
+}
+.notice strong { display: block; margin-bottom: 4px; color: #5d4315; }
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.control {
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.control b { display: block; margin-bottom: 2px; font-size: 14px; }
+.control span { color: var(--text); font-size: 12px; }
+.foot {
+  padding: 22px 8px 0;
+  color: #8a8f98;
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+}
+@media (max-width: 360px) {
+  h1 { font-size: 27px; }
+  .control-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">城格跑 · 用户数据</p>
+    <h1>隐私与数据说明</h1>
+    <p class="intro">这份说明介绍城格跑会使用哪些数据、为什么使用，以及你可以如何管理这些数据。</p>
+  </header>
+
+  <section class="summary">
+    <div class="shield" aria-hidden="true"></div>
+    <div>
+      <strong>先说明重点</strong>
+      <span>位置只在你主动开始占地并授权后用于运动记录；其他玩家看不到你的完整实时轨迹。</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="icon" aria-hidden="true">位</div>
+      <h2>位置信息</h2>
+    </div>
+    <p class="lead">用于把真实移动转换为里程、配速和格子战绩。</p>
+    <ul class="rows">
+      <li><b>何时获取：</b>只有你点击“开始占地”并授权位置权限后才会记录。</li>
+      <li><b>用于什么：</b>计算运动里程、用时、配速、停留占格，并判断所在城市和附近领地。</li>
+      <li><b>如何保存：</b>定位点用于即时计算；战绩保存里程、用时、新增格子和正式占格结果，临时上报记录会定期清理。</li>
+      <li><b>如何停止：</b>暂停或结束占地后停止本次记录，也可以在微信或系统设置中关闭位置权限。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="icon green" aria-hidden="true">人</div>
+      <h2>头像、昵称与账号</h2>
+    </div>
+    <ul class="rows">
+      <li><b>头像和昵称：</b>由你主动选择，用于个人资料、排行榜及分享战绩。你可以随时修改昵称或头像。</li>
+      <li><b>内部账号标识：</b>微信登录会生成仅用于识别本小程序账号的内部标识，用于保存个人设置、战绩和好友关系。</li>
+      <li><b>格子头像：</b>默认关闭，需要在“我的 → 设置”主动打开后，其他玩家才会在地图上看到你的头像。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="icon orange" aria-hidden="true">友</div>
+      <h2>好友关系与分享</h2>
+    </div>
+    <ul class="rows">
+      <li><b>好友关系：</b>通过你或对方主动发送、打开小程序邀请链接建立，不读取微信通讯录。</li>
+      <li><b>好友榜：</b>展示小程序好友的昵称、头像、颜色和占地排名。</li>
+      <li><b>分享内容：</b>分享战绩时会使用你的昵称、头像和占地统计；邀请链接只用于添加小程序好友。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="icon" aria-hidden="true">图</div>
+      <h2>公开显示与运动数据</h2>
+    </div>
+    <p class="lead">你可以看到其他玩家，其他玩家也能看到你的公开战绩。</p>
+    <ul class="rows">
+      <li><b>地图与榜单：</b>会展示昵称、格子颜色、已占领格子的位置、领地面积、城市榜和赛季榜排名。</li>
+      <li><b>运动记录：</b>里程、用时、配速和新增格数用于结算页、个人统计、赛季排名与分享卡片。</li>
+      <li><b>实时位置：</b>完整实时轨迹不会作为公开资料展示给其他玩家。</li>
+    </ul>
+  </section>
+
+  <aside class="notice">
+    <strong>关于公开领地</strong>
+    你占领的格子会按实际地理位置显示在地图上，因此其他玩家可以看到你的领地大致区域和边界。
+  </aside>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="icon green" aria-hidden="true">控</div>
+      <h2>你可以如何控制</h2>
+    </div>
+    <div class="control-grid">
+      <div class="control"><b>修改资料</b><span>在“我的 → 编辑资料”修改头像和昵称</span></div>
+      <div class="control"><b>隐藏格子头像</b><span>在“我的 → 设置”关闭头像展示</span></div>
+      <div class="control"><b>停止定位</b><span>暂停/结束占地，或关闭微信位置权限</span></div>
+      <div class="control"><b>管理模式</b><span>可随时在真实模式与测试模式间切换</span></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    数据仅用于提供城格跑的运动记录、领地玩法、排行榜和分享功能。微信登录、微信地图及腾讯位置服务会按其平台规则提供基础能力。<br>
+    更新日期：2026 年 12 月 27 日
+  </footer>
+</main>
+</body>
+</html>

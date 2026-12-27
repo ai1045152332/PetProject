@@ -291,13 +291,17 @@
 
   <view wx:if="{{showColorPicker}}" class="color-picker-mask" bindtap="closeColorPicker">
     <view class="color-picker-card" catchtap="stopPropagation">
+      <view class="color-picker-handle" aria-hidden="true"></view>
       <view class="color-picker-header">
-        <text class="color-picker-title">选择地图颜色</text>
-        <button class="color-picker-close" bindtap="closeColorPicker">完成</button>
+        <view>
+          <text class="color-picker-title">选择地图颜色</text>
+          <text class="color-picker-subtitle">选中后立即生效</text>
+        </view>
+        <button class="color-picker-close" bindtap="closeColorPicker">取消</button>
       </view>
-      <scroll-view class="color-picker-scroll" scroll-y>
+      <scroll-view class="color-picker-scroll" scroll-y enhanced="{{true}}" show-scrollbar="{{false}}" scroll-with-animation="{{true}}" scroll-into-view="{{colorPickerScrollIntoView}}">
         <view class="color-picker-grid">
-          <view wx:for="{{colorChoices}}" wx:key="index" class="color-option {{item.index === colorIndex ? 'selected' : ''}}" data-index="{{item.index}}" bindtap="selectColor">
+          <view wx:for="{{colorChoices}}" wx:key="index" id="color-option-{{item.index}}" class="color-option {{item.index === colorIndex ? 'selected' : ''}}" data-index="{{item.index}}" bindtap="selectColor">
             <view class="color-option-dot" style="background:{{item.hex}}"></view>
             <text class="color-option-name">{{item.name}}</text>
           </view>

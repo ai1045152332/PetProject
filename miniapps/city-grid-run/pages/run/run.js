@@ -87,6 +87,7 @@ Page({
     nickname: '',
     showAvatarOnGrid: false,
     showColorPicker: false,
+    colorPickerScrollIntoView: '',
     colorIndex: 0,
     colorChoices: colors.colorChoices(),
     latestResult: null,
@@ -207,7 +208,7 @@ Page({
       needLogin, editingProfile: false, avatarPath: '', draftNickname: '', loginError: '', authorizing: false,
       avatarUrl: account.avatarUrl || '', nickname: account.nickname || '',
       showAvatarOnGrid: profile.showAvatarOnGrid === true,
-      showColorPicker: false, colorChoices: colors.colorChoices(),
+      showColorPicker: false, colorPickerScrollIntoView: '', colorChoices: colors.colorChoices(),
       mapMarkers: [], viewCells: [], viewLines: [], viewAvatars: [],
       distance: 0, distanceKmText: '0.00', elapsedText: '00:00',
       paused: false,
@@ -1529,7 +1530,11 @@ Page({
   },
   stopPropagation() {},
   openColorPicker() {
-    this.setData({ showColorPicker: true });
+    const index = Number.isInteger(this.data.colorIndex) ? this.data.colorIndex : 0;
+    this.setData({
+      showColorPicker: true,
+      colorPickerScrollIntoView: 'color-option-' + index
+    });
   },
   closeColorPicker() {
     this.setData({ showColorPicker: false });

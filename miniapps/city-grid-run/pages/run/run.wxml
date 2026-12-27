@@ -2,7 +2,7 @@
 <view class="run-page {{tab === 'run' ? 'home-page' : ''}} {{tab === 'city' || tab === 'friend' ? 'rank-scroll' : ''}} {{tab === 'card' ? 'profile-page' : ''}}">
   <view class="run-viewport">
     <view class="run-content">
-      <view wx:if="{{tab === 'run'}}" class="map-area">
+      <view hidden="{{tab !== 'run'}}" class="map-area">
         <map
           wx:if="{{showNativeMap}}"
           id="city-map"
@@ -85,6 +85,7 @@
               <text class="activity-hint">{{paused ? '点击继续可恢复记录。' : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : (testMode ? '使用模拟路线与本地测试存档。' : '开始后记录已走里程，并持续点亮经过的格子。'))}}</text>
               <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
               <view wx:if="{{mapStatus}}" class="hint">{{mapStatus}}</view>
+              <view wx:if="{{mapLoadFailed}}" class="hint map-retry-hint" bindtap="retryNativeMap">底图加载失败，点此重试</view>
               <view wx:if="{{showClaimProgress}}" class="claim-progress">
                 <view class="claim-progress-row">
                   <text>停留</text>

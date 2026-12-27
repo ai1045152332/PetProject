@@ -17,6 +17,7 @@
   overflow: hidden;
 }
 .home-page .map-area { flex: 1 1 auto; min-height: 38vh; }
+.map-area[hidden] { display: none; }
 .map, .view-map {
   position: absolute;
   left: 0;
@@ -311,6 +312,7 @@
 }
 .activity-card .challenge { margin: 12rpx 0 0; padding: 12rpx 16rpx; font-size: 22rpx; }
 .activity-card .hint { padding: 10rpx 2rpx 0; font-size: 22rpx; }
+.activity-card .map-retry-hint { color: var(--ui-accent-text); font-weight: 600; }
 .inline-swatch { display: inline-block; width: 14rpx; height: 14rpx; margin-right: 8rpx; border-radius: 50%; }
 .details-group { background: #fff; border-radius: 28rpx; padding: 0 24rpx; }
 .claim-progress {

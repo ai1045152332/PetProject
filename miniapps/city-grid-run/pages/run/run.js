@@ -53,6 +53,7 @@ Page({
     challengeAreaText: '',
     mapSubkey: '',
     showNativeMap: true,
+    mapLoadFailed: false,
     mapMarkers: [],
     viewCells: [],
     viewLines: [],
@@ -101,6 +102,11 @@ Page({
   },
   initRun(testMode, startSimulation = true) {
     this.modeVersion = (this.modeVersion || 0) + 1;
+    if (this.mapRetryTimer) {
+      clearTimeout(this.mapRetryTimer);
+      this.mapRetryTimer = null;
+    }
+    this.mapRetryCount = 0;
     const account = store.getProfile(false);
     if (testMode) {
       grid.useCity({ code: 'beijing', name: '北京市' });
@@ -167,6 +173,7 @@ Page({
       cityPickerRange: cityPicker.range, cityPickerValue: cityPicker.value,
       currentInCity: savedInCity, outsideCity,
       showNativeMap: supportsNativeMap(),
+      mapLoadFailed: false,
       rankStatus: '', friendRankStatus: '', friendNotice: '',
       ...emptySeasonView(),
       seasonStatus: testMode ? '测试模式使用本地战绩，赛季排名请切换真实模式查看' :
@@ -431,6 +438,10 @@ Page({
   },
   onUnload() {
     this.modeVersion++;
+    if (this.mapRetryTimer) {
+      clearTimeout(this.mapRetryTimer);
+      this.mapRetryTimer = null;
+    }
     this.cityContext = null;
     this.cityRankRequest = null;
     this.seasonRequest = null;
@@ -1321,10 +1332,33 @@ Page({
   },
   onMapError() {
     if (!this.data.showNativeMap) return;
+    if (!this.mapRetryCount) {
+      this.mapRetryCount = 1;
+      const version = this.modeVersion;
+      this.setData({ showNativeMap: false, mapLoadFailed: false });
+      if (this.mapRetryTimer) clearTimeout(this.mapRetryTimer);
+      this.mapRetryTimer = setTimeout(() => {
+        if (version !== this.modeVersion) return;
+        this.mapRetryTimer = null;
+        this.setData({ showNativeMap: true });
+        this.buildRender();
+      }, 350);
+      return;
+    }
     this.center = this.runPosition || this.center;
-    this.setData({ showNativeMap: false });
+    this.setData({
+      showNativeMap: false,
+      mapLoadFailed: true,
+      mapStatus: '地图底图加载失败，当前显示网格视图'
+    });
     this.buildRender();
     if (!this.data.testMode) toast('底图加载失败，已切换到网格视图');
+  },
+  retryNativeMap() {
+    if (!supportsNativeMap()) return;
+    this.mapRetryCount = 0;
+    this.setData({ showNativeMap: true, mapLoadFailed: false, mapStatus: '' });
+    this.buildRender();
   },
   changeColor() {
     const previous = store.getProfile(this.data.testMode);

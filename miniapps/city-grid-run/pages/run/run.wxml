@@ -53,13 +53,6 @@
 
       <view class="run-sheet">
         <view class="panel">
-          <view class="tabs">
-            <view class="tab {{tab === 'run' ? 'on' : ''}}" data-tab="run" bindtap="switchTab">占地</view>
-            <view class="tab {{tab === 'city' ? 'on' : ''}}" data-tab="city" bindtap="switchTab">城市榜</view>
-            <view class="tab {{tab === 'friend' ? 'on' : ''}}" data-tab="friend" bindtap="switchTab">好友榜</view>
-            <view class="tab {{tab === 'card' ? 'on' : ''}}" data-tab="card" bindtap="switchTab">我的</view>
-          </view>
-
           <view wx:if="{{tab === 'run'}}" class="pane">
             <template wx:if="{{!testMode && !needLogin}}" is="season-header" data="{{seasonCurrent, seasonStatus}}"/>
             <view class="activity-card {{paused ? 'is-paused' : tracking ? 'is-running' : ''}}">
@@ -96,8 +89,7 @@
             </view>
             <button wx:if="{{testMode}}" class="activity-test-action" bindtap="rivalGrab">模拟对手抢一格</button>
             <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
-            <view class="details-group">
-              <view class="kv"><text>当前状态</text><text class="kv-val">{{statusText}}</text></view>
+            <view class="details-group activity-nearby">
               <view class="kv"><text>周边 1km 占领率</text><text class="kv-val">{{nearbyRate === null ? '—' : nearbyRate + '%'}}</text></view>
             </view>
             <view wx:if="{{showClaimProgress}}" class="claim-progress">
@@ -120,6 +112,10 @@
 
           <view wx:elif="{{tab === 'city' || tab === 'friend'}}" class="pane leaderboard-pane">
             <view class="leaderboard">
+              <view class="ranking-switch" aria-role="tablist" aria-label="排行榜类型">
+                <button class="ranking-switch-item {{tab === 'city' ? 'on' : ''}}" data-tab="city" bindtap="switchTab" aria-pressed="{{tab === 'city'}}">城市榜</button>
+                <button class="ranking-switch-item {{tab === 'friend' ? 'on' : ''}}" data-tab="friend" bindtap="switchTab" aria-pressed="{{tab === 'friend'}}">好友榜</button>
+              </view>
               <view class="leaderboard-header">
                 <view class="leaderboard-title">{{tab === 'city' ? cityName + '城市榜' : '好友榜'}}</view>
                 <text wx:if="{{tab === 'city'}}" class="leaderboard-caption">{{testMode ? '占地面积' : '赛季面积'}} · 前 10 名</text>
@@ -250,6 +246,21 @@
         </view>
       </view>
     </view>
+  </view>
+
+  <view class="bottom-nav" aria-role="navigation" aria-label="主导航">
+    <button class="bottom-nav-item {{tab === 'run' ? 'on' : ''}}" data-tab="run" bindtap="switchTab" aria-label="占地" aria-pressed="{{tab === 'run'}}">
+      <image class="bottom-nav-icon" src="{{tab === 'run' ? '/assets/nav/tab-land-active.png' : '/assets/nav/tab-land.png'}}" mode="aspectFit"></image>
+      <text>占地</text>
+    </button>
+    <button class="bottom-nav-item {{tab === 'city' || tab === 'friend' ? 'on' : ''}}" data-tab="{{rankTab}}" bindtap="switchTab" aria-label="排行榜" aria-pressed="{{tab === 'city' || tab === 'friend'}}">
+      <image class="bottom-nav-icon" src="{{tab === 'city' || tab === 'friend' ? '/assets/nav/tab-ranking-active.png' : '/assets/nav/tab-ranking.png'}}" mode="aspectFit"></image>
+      <text>排行榜</text>
+    </button>
+    <button class="bottom-nav-item {{tab === 'card' ? 'on' : ''}}" data-tab="card" bindtap="switchTab" aria-label="我的" aria-pressed="{{tab === 'card'}}">
+      <image class="bottom-nav-icon" src="{{tab === 'card' ? '/assets/nav/tab-mine-active.png' : '/assets/nav/tab-mine.png'}}" mode="aspectFit"></image>
+      <text>我的</text>
+    </button>
   </view>
 
   <view wx:if="{{showColorPicker}}" class="color-picker-mask" bindtap="closeColorPicker">

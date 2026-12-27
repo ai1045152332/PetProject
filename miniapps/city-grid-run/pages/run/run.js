@@ -58,6 +58,7 @@ Page({
     viewLines: [],
     viewAvatars: [],
     tab: 'run',
+    rankTab: 'city',
     rankBoard: { podium: [], rows: [] },
     canLoadMoreFriends: false,
     rankStatus: '',
@@ -485,7 +486,9 @@ Page({
   switchTab(e) {
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
-    this.setData({ tab });
+    const next = { tab };
+    if (tab === 'city' || tab === 'friend') next.rankTab = tab;
+    this.setData(next);
     this.buildRender();
     if (this.data.tab === 'card') {
       this.refreshLatestResult();

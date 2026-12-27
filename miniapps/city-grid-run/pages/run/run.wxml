@@ -160,49 +160,54 @@
 
           <view wx:else class="pane profile-pane">
             <view class="profile-section profile-info-section">
-              <view class="profile-section-title">个人信息</view>
-              <view class="profile-card {{testMode ? 'profile-card-disabled' : ''}}" hover-class="{{testMode ? 'none' : 'profile-card-pressed'}}" aria-role="button" aria-label="{{testMode ? '个人信息' : '编辑头像和昵称'}}" bindtap="openAuthSheet">
-                <image wx:if="{{avatarUrl}}" class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
-                <view wx:else class="profile-avatar profile-placeholder"><view class="profile-head"></view><view class="profile-body"></view></view>
-                <view class="profile-details">
+              <view class="profile-header">
+                <view class="profile-identity" aria-role="button" aria-label="编辑头像和昵称" bindtap="openAuthSheet">
+                  <image wx:if="{{avatarUrl}}" class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
+                  <view wx:else class="profile-avatar profile-placeholder"><view class="profile-head"></view><view class="profile-body"></view></view>
                   <view class="profile-name">{{testMode ? '测试玩家' : (nickname || '微信玩家')}}</view>
-                  <view class="profile-sub">{{testMode ? '测试模式使用模拟资料' : (nickname && avatarUrl ? '点击修改头像或昵称' : '点击设置微信头像和昵称')}}</view>
                 </view>
-                <view wx:if="{{!testMode}}" class="profile-chevron" aria-hidden="true"></view>
+                <button wx:if="{{!testMode}}" class="profile-edit" bindtap="openAuthSheet" disabled="{{authorizing || tracking}}">编辑资料</button>
               </view>
             </view>
             <view class="profile-section profile-share-section">
-              <view class="share-card" hover-class="share-card-pressed" bindtap="openShareDetail">
-                <view class="share-stripe" style="background:{{myColor}}"></view>
-                <view class="share-card-header">
-                  <view class="share-label">我占领了</view>
-                  <view class="share-card-action {{canShareResult ? '' : 'disabled'}}" catchtap="stopPropagation">
-                    <view class="profile-icon-share" aria-hidden="true">
-                      <view class="profile-icon-share-tray"></view>
-                      <view class="profile-icon-share-arrow"></view>
-                    </view>
-                    <button class="share-hit-button" open-type="share" disabled="{{!canShareResult}}" aria-label="分享战绩"></button>
+              <view class="profile-overview" bindtap="openShareDetail">
+                <text class="profile-overview-label">我的地盘</text>
+                <view class="profile-overview-total">{{shareArea ? occupiedCells : '—'}}<text class="profile-overview-unit">格</text></view>
+                <text class="profile-overview-area">{{shareArea ? shareArea.text : '正在读取地盘'}}</text>
+                <view wx:if="{{latestResult}}" class="profile-overview-metrics">
+                  <view class="profile-overview-metric">
+                    <text class="profile-overview-label">最近运动里程</text>
+                    <text class="profile-overview-value">{{latestResult.distance}} {{latestResult.distanceUnit}}</text>
                   </view>
-                </view>
-                <view class="share-body">
-                  <view class="share-grid" style="color:{{myColor}}">
-                    <view class="share-grid-fill"></view>
-                  </view>
-                  <view class="share-big">{{occupiedCells}}<text class="share-unit">个格子</text></view>
-                  <view wx:if="{{latestResult}}" class="share-label">本次新增 {{latestResult.newArea.text}}</view>
-                </view>
-                <view class="share-metrics">
-                  <view wx:if="{{latestResult}}" class="share-metric">
-                    <view class="share-label">移动距离</view>
-                    <view class="share-value">{{latestResult.distance}}<text class="share-metric-unit">{{latestResult.distanceUnit}}</text></view>
-                  </view>
-                  <view class="share-metric">
-                    <view class="share-label">累计地盘</view>
-                    <view class="share-value">{{shareArea ? shareArea.text : '—'}}</view>
+                  <view class="profile-overview-metric">
+                    <text class="profile-overview-label">本次新增</text>
+                    <text class="profile-overview-value">{{latestResult.newArea.text}}</text>
                   </view>
                 </view>
               </view>
               <view wx:if="{{territoryStatus}}" class="hint" bindtap="loadTerritory">{{territoryStatus}}</view>
+            </view>
+            <view class="profile-section profile-menu">
+              <button class="profile-menu-row" open-type="share" disabled="{{!canShareResult}}" aria-label="分享战绩">
+                <view class="profile-menu-icon profile-icon-share" aria-hidden="true"><view class="profile-icon-share-tray"></view><view class="profile-icon-share-arrow"></view></view>
+                <text class="profile-menu-label">分享战绩</text>
+                <view class="profile-chevron" aria-hidden="true"></view>
+              </button>
+              <view class="profile-menu-row" bindtap="openShareDetail" aria-role="button">
+                <view class="profile-menu-icon bottom-nav-icon nav-land" aria-hidden="true"><view class="nav-land-fold"></view></view>
+                <text class="profile-menu-label">最近战绩</text>
+                <view class="profile-chevron" aria-hidden="true"></view>
+              </view>
+              <view class="profile-menu-row" data-tab="friend" bindtap="switchTab" aria-role="button">
+                <view class="profile-menu-icon bottom-nav-icon nav-friend" aria-hidden="true"><view class="nav-friend-person"></view></view>
+                <text class="profile-menu-label">好友榜</text>
+                <view class="profile-chevron" aria-hidden="true"></view>
+              </view>
+              <view wx:if="{{!testMode && !needLogin}}" class="profile-menu-row" bindtap="openSeasonHistory" aria-role="button">
+                <view class="profile-menu-icon bottom-nav-icon nav-city" aria-hidden="true"><view class="nav-city-bar"></view></view>
+                <text class="profile-menu-label">历史赛季</text>
+                <view class="profile-chevron" aria-hidden="true"></view>
+              </view>
             </view>
             <view wx:if="{{!testMode && !needLogin}}" class="profile-section profile-season-section">
               <view class="profile-section-title">我的赛季奖励</view>

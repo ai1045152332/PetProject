@@ -8,7 +8,12 @@ const config = require('../../utils/config.js');
 const api = require('../../utils/api.js');
 const cities = require('../../utils/cities.js');
 const { emptySeasonView, seasonView } = require('../../utils/season.js');
-const { RunTracking, MAX_GAP_MS } = require('../../utils/run-tracking.js');
+const {
+  RunTracking,
+  MAX_GAP_MS,
+  DWELL_MS,
+  CELL_CLAIM_DISTANCE_METERS
+} = require('../../utils/run-tracking.js');
 
 const MAX_RUN_POINTS = 5000;
 const MAX_RUN_SECONDS = 4 * 60 * 60;
@@ -116,6 +121,7 @@ Page({
   },
   initRun(testMode, startSimulation = true) {
     this.modeVersion = (this.modeVersion || 0) + 1;
+    this.resetRunClock();
     if (this.mapRetryTimer) {
       clearTimeout(this.mapRetryTimer);
       this.mapRetryTimer = null;
@@ -1159,6 +1165,7 @@ Page({
     }
   },
   stopRun() {
+    this.pauseRunClock();
     if (this.running && !this.data.testMode && typeof wx.setKeepScreenOn === 'function') {
       wx.setKeepScreenOn({ keepScreenOn: false });
     }
@@ -1172,6 +1179,50 @@ Page({
     this.lastPoint = null;
     this.runTracking.reset();
   },
+  resetRunClock() {
+    this.stopRunClockTimer();
+    this.runClockElapsedMs = 0;
+    this.runClockStartedAt = 0;
+  },
+  stopRunClockTimer() {
+    if (!this.runClockTimer) return;
+    clearInterval(this.runClockTimer);
+    this.runClockTimer = null;
+  },
+  startRunClock() {
+    if (this.data.testMode) return;
+    if (!this.runClockStartedAt) this.runClockStartedAt = Date.now();
+    this.stopRunClockTimer();
+    this.runClockTimer = setInterval(() => this.refreshRunClock(), 1000);
+    this.refreshRunClock();
+  },
+  pauseRunClock() {
+    if (this.runClockStartedAt) {
+      this.runClockElapsedMs = (this.runClockElapsedMs || 0) + Math.max(0, Date.now() - this.runClockStartedAt);
+      this.runClockStartedAt = 0;
+    }
+    this.stopRunClockTimer();
+  },
+  currentRunElapsedText() {
+    const activeMS = this.runClockStartedAt ? Math.max(0, Date.now() - this.runClockStartedAt) : 0;
+    return formatElapsedTime(Math.floor(((this.runClockElapsedMs || 0) + activeMS) / 1000));
+  },
+  refreshRunClock() {
+    if (!this.running || this.data.testMode || !this.runClockStartedAt) return;
+    this.setData({ elapsedText: this.currentRunElapsedText() });
+    this.refreshLiveClaimProgress();
+  },
+  refreshLiveClaimProgress() {
+    if (!this.data.showClaimProgress || !this.runTracking.cellSince) return;
+    const remainingMS = Math.max(0, DWELL_MS - (Date.now() - this.runTracking.cellSince));
+    const remainingSeconds = Math.ceil(remainingMS / 1000);
+    if (remainingSeconds === this.data.claimTimeRemaining) return;
+    this.setData({
+      statusText: '当前格还需 ' + remainingSeconds + ' 秒或 ' + this.data.claimDistanceRemaining + ' 米',
+      claimTimeRemaining: remainingSeconds,
+      claimTimePercent: Math.max(0, Math.min(100, Math.round((1 - remainingMS / DWELL_MS) * 100)))
+    });
+  },
   startRun(requestBackgroundPermission = true) {
     if (this.requireLogin()) return;
     if (!this.data.testMode && this.data.outsideCity) {
@@ -1181,6 +1232,7 @@ Page({
     if (this.running || this.summary || this.pendingRun || this.pageHidden || this.locationSettingsOpen) return;
     this.running = true;
     this.wasRunning = true;
+    this.startRunClock();
     if (!this.data.testMode) {
       if (typeof wx.setKeepScreenOn === 'function') wx.setKeepScreenOn({ keepScreenOn: true });
       this.startCellReporter();
@@ -1309,7 +1361,7 @@ Page({
       statusText,
       distance: Math.round(this.distance),
       distanceKmText: formatDistanceKm(this.distance),
-      elapsedText: formatElapsedTime(this.elapsed)
+      elapsedText: testMode ? formatElapsedTime(this.elapsed) : this.currentRunElapsedText()
     });
     this.buildRender();
     if (!testMode) {
@@ -1322,12 +1374,13 @@ Page({
     this.setData({ statusText });
   },
   updateClaimProgress(sample) {
-    const timeRemaining = Math.max(0, Math.ceil((sample.remainingMs || 0) / 1000));
+    const remainingMS = Math.max(0, sample.remainingMs || 0);
+    const timeRemaining = Math.ceil(remainingMS / 1000);
     const distanceRemaining = Math.max(0, sample.remainingMeters || 0);
     this.setData({
       showClaimProgress: true,
-      claimTimePercent: Math.round((1 - timeRemaining / 20) * 100),
-      claimDistancePercent: Math.round((1 - distanceRemaining / 30) * 100),
+      claimTimePercent: Math.max(0, Math.min(100, Math.round((1 - remainingMS / DWELL_MS) * 100))),
+      claimDistancePercent: Math.max(0, Math.min(100, Math.round((1 - distanceRemaining / CELL_CLAIM_DISTANCE_METERS) * 100))),
       claimTimeRemaining: timeRemaining,
       claimDistanceRemaining: distanceRemaining
     });

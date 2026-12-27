@@ -138,6 +138,7 @@
                   <view class="friend-invite-desc">发送小程序邀请链接，对方打开后自动加入好友榜</view>
                 </view>
                 <button wx:if="{{!testMode}}" class="profile-edit friend-invite-button" open-type="share" data-type="invite" disabled="{{needLogin || authorizing}}">邀请好友</button>
+                <button wx:elif="{{previewSimulation}}" class="profile-edit friend-invite-button" bindtap="simulatePreviewInvite">邀请好友</button>
               </view>
               <view wx:if="{{rankBoard.podium.length}}" class="rank-podium">
                 <view wx:for="{{rankBoard.podium}}" wx:key="id" class="podium-place podium-place-{{item.rank}}">

@@ -64,6 +64,7 @@ Page({
     showNativeMap: true,
     mapLoadFailed: false,
     tutorialSeen: false,
+    previewSimulation: false,
     internalModeAllowed: false,
     mapMarkers: [],
     viewCells: [],
@@ -107,6 +108,8 @@ Page({
     } catch (error) {
       tutorialSeen = false;
     }
+    const previewSimulation = isPreviewRuntime();
+    this.previewRuntime = previewSimulation;
     this.setData({ tutorialSeen, appVersion: getAppVersion() });
     if (options && options.scene === 'challenge' && options.score) {
       const score = Number(options.score);
@@ -118,7 +121,7 @@ Page({
     if (/^[0-9a-f]{32}$/.test(invite)) store.savePendingInvite(invite);
     const key = config.TMAP_SUBKEY;
     this.setData({ mapSubkey: key && key.indexOf('Please apply') !== 0 ? key : '' });
-    this.initRun(false);
+    this.initRun(previewSimulation);
   },
   initRun(testMode, startSimulation = true) {
     this.modeVersion = (this.modeVersion || 0) + 1;
@@ -129,8 +132,10 @@ Page({
     }
     this.mapRetryCount = 0;
     const account = store.getProfile(false);
-    const internalModeAllowed = isInternalModePlayer(this.playerId || account.playerId);
-    if (testMode && !internalModeAllowed) testMode = false;
+    const previewSimulation = !!this.previewRuntime && testMode;
+    const realPlayerAllowed = isInternalModePlayer(this.playerId || account.playerId);
+    const internalModeAllowed = realPlayerAllowed && !previewSimulation;
+    if (testMode && !realPlayerAllowed && !previewSimulation) testMode = false;
     if (testMode) {
       grid.useCity({ code: 'beijing', name: '北京市' });
     } else {
@@ -153,7 +158,7 @@ Page({
     this.serverRanks = [];
     this.friendRanks = [];
     this.friendRankLimit = mock.FRIEND_PAGE_SIZE;
-    this.playerId = null;
+    this.playerId = previewSimulation ? 1 : null;
     this.lastCellsRequest = null;
     this.cityRankRequest = null;
     this.friendLoading = false;
@@ -193,7 +198,7 @@ Page({
     const needLogin = !testMode && !api.hasAuth();
     this.setData({
       testMode, positionKnown: !testMode && !!this.runPosition, tracking: false,
-      internalModeAllowed,
+      previewSimulation, internalModeAllowed,
       cityName: selectedCity.name, cityIndex: cities.cityIndex(selectedCity.code),
       cityPickerRange: cityPicker.range, cityPickerValue: cityPicker.value,
       currentInCity: savedInCity, outsideCity,
@@ -206,7 +211,8 @@ Page({
       mapStatus: '', canDiscardRun: false,
       territoryStatus: '',
       needLogin, editingProfile: false, avatarPath: '', draftNickname: '', loginError: '', authorizing: false,
-      avatarUrl: account.avatarUrl || '', nickname: account.nickname || '',
+      avatarUrl: previewSimulation ? '' : (account.avatarUrl || ''),
+      nickname: previewSimulation ? '预览玩家' : (account.nickname || ''),
       showAvatarOnGrid: profile.showAvatarOnGrid === true,
       showColorPicker: false, colorPickerScrollIntoView: '', colorChoices: colors.colorChoices(),
       mapMarkers: [], viewCells: [], viewLines: [], viewAvatars: [],
@@ -1247,7 +1253,7 @@ Page({
       tracking: true,
       locationMode: this.data.testMode ? '' : 'starting',
       runBtnText: '暂停',
-      statusText: this.data.testMode ? '模拟定位采点中' : '等待微信定位'
+      statusText: this.data.testMode ? '正在记录位置' : '等待微信定位'
     });
     // 已有当前位置时先占下脚下这格，不等首个定位回调
     if (this.data.testMode && this.runPosition && this.claimHere(this.runPosition)) {
@@ -1298,7 +1304,7 @@ Page({
     if (!this.running) return;
     const now = Date.now();
     const testMode = this.data.testMode;
-    let statusText = '模拟定位采点中';
+    let statusText = '正在记录位置';
     if (testMode) {
       if (this.claimHere(pt)) this.newCells++;
       if (this.lastPoint) {
@@ -1690,6 +1696,12 @@ Page({
     this.setData({ tutorialSeen: true });
     wx.navigateTo({ url: '/pages/tutorial/tutorial' });
   },
+  simulatePreviewInvite() {
+    if (!this.data.previewSimulation) return;
+    this.friendRankLimit = Math.min(mock.FRIEND_PAGE_SIZE + 2, this.friendRankLimit + 1);
+    this.refreshRanks();
+    toast('已模拟邀请一位好友');
+  },
   saveTestRun() {
     store.saveCells(this.cells, true);
     const totalCells = store.countCells(this.cells, 'me');
@@ -1770,6 +1782,12 @@ function getAppVersion() {
 // 微信真机/开发者工具提供原生 <map>；WorkBuddy 网页预览容器不提供，改用网格视图兜底
 function supportsNativeMap() {
   return typeof wx.createSelectorQuery === 'function';
+}
+function isPreviewRuntime() {
+  return typeof wx !== 'undefined' && (
+    typeof wx.createSelectorQuery !== 'function' ||
+    typeof wx.login !== 'function'
+  );
 }
 function isInternalModePlayer(playerId) {
   const id = Number(playerId);

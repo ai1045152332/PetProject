@@ -745,7 +745,7 @@ Page({
         renderCells[currentKey] = 'current';
         colorMap.current = {
           fill: colors.withAlpha(this.myColor, 0x14),
-          stroke: colors.withAlpha(this.myColor, 0x99)
+          stroke: this.myColor
         };
       }
     }
@@ -1602,7 +1602,7 @@ function calcCenter(offsetVw) {
 }
 function hexToRgba(hex) {
   const v = parseInt(hex.slice(1, 7), 16);
-  const a = parseInt(hex.slice(7), 16) / 255;
+  const a = hex.length >= 9 ? parseInt(hex.slice(7, 9), 16) / 255 : 1;
   return 'rgba(' + ((v >> 16) & 255) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + a + ')';
 }
 function toast(title) {

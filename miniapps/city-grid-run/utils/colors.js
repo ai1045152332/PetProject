@@ -64,10 +64,10 @@ function buildColorMap(myColorIndex, rivals) {
   const map = {};
   map.me = {
     fill: withAlpha(getColor(myColorIndex).hex, 0x34),
-    stroke: withAlpha(getColor(myColorIndex).hex, 0xE0)
+    stroke: getColor(myColorIndex).hex
   };
   (rivals || []).forEach(p => {
-    map[p.id] = { fill: withAlpha(p.color, 0x28), stroke: withAlpha(p.color, 0xD6) };
+    map[p.id] = { fill: withAlpha(p.color, 0x28), stroke: p.color };
   });
   return map;
 }

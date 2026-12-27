@@ -1,7 +1,10 @@
 <template name="season-header">
   <view wx:if="{{seasonCurrent}}" class="season-card">
     <view class="season-card-main">
-      <image class="season-card-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
+      <view class="season-card-icon" aria-hidden="true">
+        <image class="season-card-trophy" src="/assets/season/season-trophy.png" mode="aspectFit"></image>
+        <view class="season-card-pin"><image src="/assets/season/season-pin.png" mode="aspectFit"></image></view>
+      </view>
       <view class="season-card-copy">
         <view class="season-card-heading">
           <text class="season-card-title">第 <text class="season-card-number">{{seasonCurrent.number}}</text> 赛季</text>
@@ -14,7 +17,10 @@
   </view>
   <view wx:else class="season-card season-card-loading">
     <view class="season-card-main">
-      <image class="season-card-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
+      <view class="season-card-icon" aria-hidden="true">
+        <image class="season-card-trophy" src="/assets/season/season-trophy.png" mode="aspectFit"></image>
+        <view class="season-card-pin"><image src="/assets/season/season-pin.png" mode="aspectFit"></image></view>
+      </view>
       <view class="season-card-copy">
         <text class="season-loading-title">本赛季</text>
         <text class="season-loading-status" bindtap="loadSeason">{{seasonStatus || '正在读取赛季数据'}}</text>

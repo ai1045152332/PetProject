@@ -12,7 +12,7 @@
           scale="{{scale}}"
           min-scale="{{minMapScale}}"
           polygons="{{polygons}}"
-          polylines="{{polylines}}"
+          polyline="{{polylines}}"
           markers="{{mapMarkers}}"
           subkey="{{mapSubkey}}"
           bindregionchange="onRegionChange"

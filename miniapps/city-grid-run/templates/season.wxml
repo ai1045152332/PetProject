@@ -1,19 +1,26 @@
 <template name="season-header">
-  <view wx:if="{{seasonCurrent}}" class="season-header">
-    <view class="season-meta">
-      <text class="season-title">第 {{seasonCurrent.number}} 赛季</text>
-      <text class="season-dates">截至 {{seasonCurrent.ends}}（北京时间）</text>
+  <view wx:if="{{seasonCurrent}}" class="season-hero">
+    <view class="season-hero-grid" aria-hidden="true"></view>
+    <image class="season-hero-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
+    <view class="season-hero-copy">
+      <view class="season-hero-kicker"><view class="season-hero-dot"></view><text>城市争夺 · 当前赛季</text></view>
+      <view class="season-hero-title"><text>第</text><text class="season-hero-number">{{seasonCurrent.number}}</text><text>赛季</text></view>
+      <view class="season-hero-deadline"><text>本期截止</text><text class="season-hero-date">{{seasonCurrent.ends}}</text></view>
     </view>
-    <button class="season-toggle" bindtap="openSeasonHistory">历史赛季</button>
+    <button class="season-history-chip" bindtap="openSeasonHistory"><text>历史</text><text class="season-history-arrow">›</text></button>
   </view>
-  <view wx:else class="season-header">
-    <view class="season-meta">
-      <text class="season-title">赛季</text>
-      <text class="season-dates" bindtap="loadSeason">{{seasonStatus || '正在加载赛季'}}</text>
+  <view wx:else class="season-hero season-hero-loading">
+    <view class="season-hero-grid" aria-hidden="true"></view>
+    <image class="season-hero-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
+    <view class="season-hero-copy">
+      <text class="season-hero-kicker">城市赛季</text>
+      <text class="season-loading-title">赛季加载中</text>
+      <text class="season-loading-status" bindtap="loadSeason">{{seasonStatus || '正在读取本赛季数据'}}</text>
     </view>
   </view>
   <view wx:if="{{seasonCurrent && showSeasonRule}}" class="season-rule">
-    本赛季点亮的格子须在截止前结算，每人每格只计一次。城市榜前三获得金、银、铜牌。
+    <view class="season-medal-stack" aria-hidden="true"><text class="gold">1</text><text class="silver">2</text><text class="bronze">3</text></view>
+    <text class="season-rule-text">点亮格子须在截止前结算，每人每格只计一次。城市榜前三获得金、银、铜牌。</text>
   </view>
 </template>
 

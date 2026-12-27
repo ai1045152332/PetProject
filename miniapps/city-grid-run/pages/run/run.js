@@ -288,23 +288,9 @@ Page({
       cityPickerValue: [provinceIndex, 0]
     });
   },
-  chooseCity(e) {
-    if (this.data.testMode) {
-      toast('请先结束当前记录');
-      return;
-    }
-    if (this.running || this.summary || this.uploading || this.authorizing || this.pendingRun) {
-      toast('请先结束并结算本次占地');
-      return;
-    }
-    const values = (e && e.detail && e.detail.value) || [];
-    const province = cities.PROVINCES[Number(values[0])];
-    const provinceCities = province ? cities.citiesInProvince(province.code) : [];
-    const selected = provinceCities[Number(values[1])];
-    if (!selected) return;
+  applyCitySelection(selected) {
     const cityPicker = cities.pickerState(selected.code);
     this.modeVersion = (this.modeVersion || 0) + 1;
-    this.friendLoading = false;
     grid.useCity(selected);
     store.saveProfile({ city: selected.code, cityName: selected.name, citySelected: true }, false);
     this.cityContext = grid.getCity();
@@ -321,6 +307,34 @@ Page({
     this.lastCellsRequest = null;
     this.setShareArea(null);
     this.scale = 16;
+    this.setData({
+      cityName: selected.name,
+      cityIndex: cities.cityIndex(selected.code),
+      cityPickerRange: cityPicker.range,
+      cityPickerValue: cityPicker.value,
+      rankBoard: { podium: [], rows: [] },
+      rankStatus: '',
+      friendRankStatus: '',
+      friendNotice: '',
+      territoryStatus: '',
+      ...emptySeasonView()
+    });
+  },
+  chooseCity(e) {
+    if (this.data.testMode) {
+      toast('请先结束当前记录');
+      return;
+    }
+    if (this.running || this.summary || this.uploading || this.authorizing || this.pendingRun) {
+      toast('请先结束并结算本次占地');
+      return;
+    }
+    const values = (e && e.detail && e.detail.value) || [];
+    const province = cities.PROVINCES[Number(values[0])];
+    const provinceCities = province ? cities.citiesInProvince(province.code) : [];
+    const selected = provinceCities[Number(values[1])];
+    if (!selected) return;
+    this.applyCitySelection(selected);
     const hasPosition = !!this.lastRealPosition;
     const inside = hasPosition && grid.inCity(this.lastRealPosition);
     const outsideCity = hasPosition && !inside;
@@ -328,21 +342,11 @@ Page({
     this.center = inside ? this.lastRealPosition : { latitude: selected.lat, longitude: selected.lng };
     this.runPosition = inside ? this.lastRealPosition : null;
     this.setData({
-      cityName: selected.name,
-      cityIndex: cities.cityIndex(selected.code),
-      cityPickerRange: cityPicker.range,
-      cityPickerValue: cityPicker.value,
       currentInCity: inside,
       outsideCity,
       positionKnown: inside,
       runBtnText: outsideCity ? '当前城市不可占地' : '开始占地',
-      statusText: outsideCity ? '当前位置不在' + selected.name + '，可查看榜单' : '准备出发',
-      rankBoard: { podium: [], rows: [] },
-      rankStatus: '',
-      friendRankStatus: '',
-      friendNotice: '',
-      territoryStatus: '',
-      ...emptySeasonView()
+      statusText: outsideCity ? '当前位置不在' + selected.name + '，可查看榜单' : '准备出发'
     });
     this.refreshLatestResult();
     this.buildRender();
@@ -372,18 +376,16 @@ Page({
         if (notify) toast('已定位到当前位置');
         return;
       }
-      if (fromGps && !store.getProfile(false).citySelected) {
+      const profile = store.getProfile(false);
+      const selectedBeforeLocate = grid.getCity();
+      const canAutoSwitchCity = fromGps && !grid.inCity(pos) && (notify || !profile.citySelected) &&
+        !this.running && !this.data.paused && !this.pendingRun && !this.summary && !this.uploading && !this.runPoints.length;
+      let switchedCityName = '';
+      if (canAutoSwitchCity) {
         const nearest = cities.nearestCity(pos);
-        if (nearest) {
-          grid.useCity(nearest);
-          store.saveProfile({ city: nearest.code, cityName: nearest.name }, false);
-          const cityPicker = cities.pickerState(nearest.code);
-          this.setData({
-            cityName: nearest.name,
-            cityIndex: cities.cityIndex(nearest.code),
-            cityPickerRange: cityPicker.range,
-            cityPickerValue: cityPicker.value
-          });
+        if (nearest && nearest.code !== selectedBeforeLocate.code) {
+          this.applyCitySelection(nearest);
+          switchedCityName = nearest.name;
         }
       }
       this.lastRealPosition = pos;
@@ -408,7 +410,9 @@ Page({
       });
       this.buildRender(notify && inside ? () => this.recenterNativeMap(mapCenter) : undefined);
       this.loadNearbyCells(notify);
-      if (notify) toast(inside ? '已定位到当前位置' : '当前位置不在' + selected.name);
+      if (notify) {
+        toast(inside ? (switchedCityName ? '已切换到' + switchedCityName : '已定位到当前位置') : '当前位置不在' + selected.name);
+      }
     };
     if (testMode) {
       finish(this.runPosition || loc.MOCK_START, false);

@@ -33,11 +33,15 @@
         <picker class="city-picker" mode="multiSelector" range="{{cityPickerRange}}" value="{{cityPickerValue}}" bindcolumnchange="onCityColumnChange" bindchange="chooseCity" disabled="{{testMode || tracking}}">
           <view class="city-pill"><view class="dot"></view><text>{{cityName}}</text></view>
         </picker>
-        <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
-        <view class="tutorial-fab {{tutorialSeen ? '' : 'is-new'}}" bindtap="openTutorial" aria-role="button" aria-label="打开使用教程">
+        <view class="tutorial-fab {{tutorialSeen ? '' : 'is-new is-guide'}}" bindtap="openTutorial" aria-role="button" aria-label="打开使用教程">
           <view class="tutorial-fab-icon">?</view>
           <text>使用教程</text>
           <view wx:if="{{!tutorialSeen}}" class="tutorial-new-dot"></view>
+        </view>
+        <view wx:if="{{!tutorialSeen && tab === 'run'}}" class="tutorial-guide-tip" bindtap="openTutorial" aria-role="button" aria-label="点击查看使用教程">
+          <view class="tutorial-guide-arrow"></view>
+          <text class="tutorial-guide-title">第一次来？</text>
+          <text class="tutorial-guide-desc">点这里查看使用教程</text>
         </view>
         <view class="locate-btn" bindtap="locateMe">
           <view class="locate-halo">
@@ -87,7 +91,7 @@
                   </view>
                 </view>
               </view>
-              <text class="activity-hint">{{paused ? '点击继续可恢复记录。' : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : (testMode ? '使用模拟路线与本地测试存档。' : '开始后记录已走里程，并持续点亮经过的格子。'))}}</text>
+              <text class="activity-hint">{{paused ? '点击继续可恢复记录。' : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : '开始后记录已走里程，并持续点亮经过的格子。')}}</text>
               <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
               <view wx:if="{{mapStatus}}" class="hint">{{mapStatus}}</view>
               <view wx:if="{{mapLoadFailed}}" class="hint map-retry-hint" bindtap="retryNativeMap">底图加载失败，点此重试</view>
@@ -109,7 +113,6 @@
                 </button>
                 <button wx:if="{{tracking || paused}}" class="activity-secondary" bindtap="endRun">结束记录</button>
               </view>
-              <button wx:if="{{testMode}}" class="activity-test-action" bindtap="rivalGrab">模拟对手抢一格</button>
             </view>
           </view>
 
@@ -131,7 +134,6 @@
                   <view class="friend-invite-desc">发送小程序邀请链接，对方打开后自动加入好友榜</view>
                 </view>
                 <button wx:if="{{!testMode}}" class="profile-edit friend-invite-button" open-type="share" data-type="invite" disabled="{{needLogin || authorizing}}">邀请好友</button>
-                <button wx:else class="profile-edit friend-invite-button" bindtap="toggleTestMode" disabled="{{authorizing}}">切换真实模式邀请</button>
               </view>
               <view wx:if="{{rankBoard.podium.length}}" class="rank-podium">
                 <view wx:for="{{rankBoard.podium}}" wx:key="id" class="podium-place podium-place-{{item.rank}}">
@@ -158,7 +160,6 @@
               <view wx:if="{{!testMode && tab === 'friend' && friendNotice}}" class="leaderboard-notice">{{friendNotice}}</view>
               <view wx:if="{{!testMode && tab === 'friend' && friendRankStatus}}" class="leaderboard-notice" bindtap="loadFriendRanks">{{friendRankStatus}}</view>
               <button wx:if="{{canLoadMoreFriends}}" class="btn btn-ghost leaderboard-more" bindtap="loadMoreFriends">加载更多</button>
-              <view wx:if="{{testMode}}" class="leaderboard-demo">测试数据</view>
             </view>
           </view>
 
@@ -170,7 +171,7 @@
                   <image wx:if="{{avatarUrl}}" class="profile-avatar" style="border-color:{{myColor}}" src="{{avatarUrl}}" mode="aspectFill"></image>
                   <view wx:else class="profile-avatar profile-placeholder" style="color:{{myColor}};border-color:{{myColor}};background:{{myColorSoft}}"><view class="profile-head"></view><view class="profile-body"></view></view>
                   <view class="profile-copy">
-                    <view class="profile-name">{{testMode ? '测试玩家' : (nickname || '微信玩家')}}</view>
+                    <view class="profile-name">{{nickname || '微信玩家'}}</view>
                     <view class="profile-color-meta"><view class="profile-color-dot" style="background:{{myColor}}"></view><text>{{myColorName}} · 我的领地色</text></view>
                   </view>
                 </view>
@@ -250,9 +251,9 @@
                     <view class="setting-switch-knob"></view>
                   </view>
                 </view>
-                <view class="kv profile-setting">
-                  <text>模式</text>
-                  <button class="profile-edit" bindtap="toggleTestMode" disabled="{{authorizing}}">{{testMode ? '切换真实模式' : '切换测试模式'}}</button>
+                <view wx:if="{{internalModeAllowed}}" class="kv profile-setting">
+                  <text>内部模式</text>
+                  <button class="profile-edit" bindtap="toggleTestMode" disabled="{{authorizing}}">{{testMode ? '切回' : '切换'}}</button>
                 </view>
                 <view class="kv profile-setting profile-setting-link" bindtap="openPrivacyGuide" aria-role="button" aria-label="查看隐私与数据说明">
                   <text>隐私与数据说明</text>
@@ -298,7 +299,7 @@
     </view>
   </view>
 
-  <!-- 真实模式未登录：地图可见，但用户登录后才能开始占地 -->
+  <!-- 未登录：地图可见，但用户登录后才能开始占地 -->
   <view wx:if="{{!testMode && ((needLogin && loginError) || editingProfile)}}" class="login-mask">
     <view class="login-card">
       <view class="login-logo">◎</view>
@@ -315,7 +316,6 @@
       <button wx:else class="login-btn" loading="{{authorizing}}" disabled="{{authorizing}}" bindtap="loginWithWeChat"><text>微信登录</text></button>
       <view wx:if="{{loginError}}" class="login-error">{{loginError}}</view>
       <view wx:if="{{editingProfile}}" class="login-alt" bindtap="closeProfile">{{profileGatePending ? '稍后再说' : '取消'}}</view>
-      <view wx:else class="login-alt" bindtap="toggleTestMode">先体验测试模式</view>
     </view>
   </view>
 </view>

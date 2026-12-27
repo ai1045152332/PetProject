@@ -10,11 +10,10 @@
 
   <view class="step">
     <view class="step-head"><view class="step-no blue">01</view><text class="step-title">选好城市，点击“开始占地”</text></view>
-    <text class="desc">顶部左侧选择城市，确认模式后点击出发卡片里的蓝色按钮。</text>
+    <text class="desc">顶部左侧选择城市，登录并允许定位后点击出发卡片里的蓝色按钮。</text>
     <image class="illustration" src="/assets/tutorial/step-01-start.png" mode="widthFix"></image>
     <view class="points">
-      <view class="point"><text><text class="strong">真实模式：</text>记录真实运动，战绩会进入真实榜单。</text></view>
-      <view class="point"><text><text class="strong">测试模式：</text>使用模拟路线熟悉玩法，不会进入真实榜单。</text></view>
+      <view class="point"><text><text class="strong">开始前：</text>确认已经登录，并允许微信获取位置信息。</text></view>
       <view class="point"><text><text class="strong">城市范围：</text>当前位置不在所选城市时可以看榜，需要切换城市后才能占地。</text></view>
     </view>
   </view>
@@ -41,7 +40,6 @@
     <view class="points">
       <view class="point">结算成功后会生成战绩卡片，并更新城市榜、好友榜和当前赛季数据。</view>
       <view class="point">网络不稳定时可以重试上传；上传失败不会影响已经结算的格子。</view>
-      <view class="point">测试模式只在本地保存，不会上传到真实赛季榜单。</view>
     </view>
   </view>
 
@@ -58,7 +56,7 @@
 
   <view class="tip">
     <text class="tip-title">第一次使用，记住这三点</text>
-    <view class="tip-row">真实占地前确认已经切到“真实模式”，并允许微信获取位置。</view>
+    <view class="tip-row">开始占地前确认已经登录，并允许微信获取位置。</view>
     <view class="tip-row">开始记录后尽量保持微信和小程序运行，运动结束记得点击“结束记录”。</view>
     <view class="tip-row">地图只展示你实际点亮过的格子；其他玩家的领地外框是虚线。</view>
   </view>

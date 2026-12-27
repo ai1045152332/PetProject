@@ -58,6 +58,7 @@ Page({
     showNativeMap: true,
     mapLoadFailed: false,
     tutorialSeen: false,
+    internalModeAllowed: false,
     mapMarkers: [],
     viewCells: [],
     viewLines: [],
@@ -119,6 +120,8 @@ Page({
     }
     this.mapRetryCount = 0;
     const account = store.getProfile(false);
+    const internalModeAllowed = isInternalModePlayer(this.playerId || account.playerId);
+    if (testMode && !internalModeAllowed) testMode = false;
     if (testMode) {
       grid.useCity({ code: 'beijing', name: '北京市' });
     } else {
@@ -180,6 +183,7 @@ Page({
     const needLogin = !testMode && !api.hasAuth();
     this.setData({
       testMode, positionKnown: !testMode && !!this.runPosition, tracking: false,
+      internalModeAllowed,
       cityName: selectedCity.name, cityIndex: cities.cityIndex(selectedCity.code),
       cityPickerRange: cityPicker.range, cityPickerValue: cityPicker.value,
       currentInCity: savedInCity, outsideCity,
@@ -187,7 +191,7 @@ Page({
       mapLoadFailed: false,
       rankStatus: '', friendRankStatus: '', friendNotice: '',
       ...emptySeasonView(),
-      seasonStatus: testMode ? '测试模式使用本地战绩，赛季排名请切换真实模式查看' :
+      seasonStatus: testMode ? '赛季榜仅统计正式占地' :
         needLogin ? '微信登录后可查看当前赛季' : '正在加载赛季',
       mapStatus: '', canDiscardRun: false,
       territoryStatus: '',
@@ -250,6 +254,7 @@ Page({
     if (shouldStart) this.startRun();
   },
   toggleTestMode() {
+    if (!this.data.internalModeAllowed || !isInternalModePlayer(this.playerId || store.getProfile(false).playerId)) return;
     if (this.summary || this.uploading || this.authorizing) return;
     if (!this.data.testMode && (this.distance > 0 || this.completedDwell) && !this.pendingRun) {
       toast('请先结束并结算本次占地');
@@ -275,7 +280,7 @@ Page({
   },
   chooseCity(e) {
     if (this.data.testMode) {
-      toast('切回真实模式后选择城市');
+      toast('请先结束当前记录');
       return;
     }
     if (this.running || this.summary || this.uploading || this.authorizing || this.pendingRun) {
@@ -668,6 +673,8 @@ Page({
     }
   },
   applyPlayer(playerId, { refreshSeason = true, refreshTerritory = true } = {}) {
+    const internalModeAllowed = isInternalModePlayer(playerId);
+    if (this.data.internalModeAllowed !== internalModeAllowed) this.setData({ internalModeAllowed });
     if (this.playerId === playerId) return;
     const previousPlayer = this.playerId || store.getProfile(false).playerId;
     const changed = previousPlayer != null && previousPlayer !== playerId;
@@ -954,6 +961,7 @@ Page({
       }, false);
       this.setData({
         needLogin: false, nickname: profile.nickname || '', avatarUrl: profile.avatarUrl || '',
+        internalModeAllowed: isInternalModePlayer(playerId),
         ...(this.pendingRun ? {
           statusText: '有一条待上传战绩', runBtnText: '重试上传', canDiscardRun: true
         } : this.data.outsideCity ? {
@@ -1018,7 +1026,7 @@ Page({
     return this.inviteRequest;
   },
   inviteShareCard() {
-    const fallback = { title: '来格子地盘和我一起占地', path: '/pages/run/run' };
+    const fallback = { title: '来抢地盘Pro和我一起占地', path: '/pages/run/run' };
     if (this.inviteToken) {
       return Object.assign({}, fallback, { path: '/pages/run/run?invite=' + this.inviteToken });
     }
@@ -1607,13 +1615,17 @@ Page({
     const isInvite = res && res.from === 'button' && res.target && res.target.dataset && res.target.dataset.type === 'invite';
     if (isInvite && !this.data.testMode && !this.data.needLogin) return this.inviteShareCard();
     if (!this.data.needLogin) return app.shareTerritory(this.shareArea, this.data.testMode, this.latestResult);
-    return { title: '格子地盘', path: '/pages/run/run' };
+    return { title: '抢地盘Pro', path: '/pages/run/run' };
   }
 });
 
 // 微信真机/开发者工具提供原生 <map>；WorkBuddy 网页预览容器不提供，改用网格视图兜底
 function supportsNativeMap() {
   return typeof wx.createSelectorQuery === 'function';
+}
+function isInternalModePlayer(playerId) {
+  const id = Number(playerId);
+  return Number.isInteger(id) && id >= 1 && id <= 4;
 }
 function calcCenter(offsetVw) {
   return 'calc(50% ' + (offsetVw >= 0 ? '+ ' : '- ') + Math.abs(offsetVw).toFixed(6) + 'vw)';

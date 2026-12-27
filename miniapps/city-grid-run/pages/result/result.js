@@ -80,7 +80,7 @@ Page({
       newAreaComparison: comparison.gain
     });
     const myColor = raw.color || colors.getColor(profile.colorIndex || 0).hex;
-    this.playerNickname = testMode ? '测试玩家' : (account.nickname || '微信玩家');
+    this.playerNickname = account.nickname || '微信玩家';
     this.playerAvatarUrl = account.avatarUrl || '';
     const ceremonyActive = !fromHistory && !!this.run;
     const startCells = ceremonyActive ? Math.max(0, occupiedCells - Math.max(newCells, Math.min(occupiedCells, 10))) : occupiedCells;
@@ -376,7 +376,7 @@ async function renderPoster(canvas, payload) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  const { summary, myColor, highlights, territoryCells, hasNew, hasOwned, nickname, avatarUrl, testMode } = payload;
+  const { summary, myColor, highlights, territoryCells, hasNew, hasOwned, nickname, avatarUrl } = payload;
 
   // Background
   ctx.fillStyle = '#f2f2f7';
@@ -418,7 +418,7 @@ async function renderPoster(canvas, payload) {
   ctx.fillText(nickname || '微信玩家', headerX + 68, headerY + 25);
   ctx.fillStyle = '#9fb0c8';
   ctx.font = '400 21px -apple-system, PingFang SC, sans-serif';
-  ctx.fillText((summary.cityName || '北京市') + ' · ' + (summary.time || (testMode ? '模拟占地' : '户外占地')), headerX + 68, headerY + 52);
+  ctx.fillText((summary.cityName || '北京市') + ' · ' + (summary.time || '户外占地'), headerX + 68, headerY + 52);
 
   // Hero headline
   ctx.fillStyle = '#a8b8cf';
@@ -576,7 +576,7 @@ async function renderPoster(canvas, payload) {
   ctx.fill();
   ctx.fillStyle = '#636366';
   ctx.font = '600 22px -apple-system, PingFang SC, sans-serif';
-  ctx.fillText('格子地盘', cardX + 28, footerY);
+  ctx.fillText('抢地盘Pro', cardX + 28, footerY);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#8e8e93';
   ctx.font = '400 21px -apple-system, PingFang SC, sans-serif';

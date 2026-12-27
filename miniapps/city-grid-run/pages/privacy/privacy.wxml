@@ -63,7 +63,7 @@
       <view class="control"><text class="control-title">修改资料</text><text class="control-desc">在“我的 → 编辑”修改头像和昵称</text></view>
       <view class="control"><text class="control-title">隐藏格子头像</text><text class="control-desc">在“我的 → 设置”关闭头像展示</text></view>
       <view class="control"><text class="control-title">停止定位</text><text class="control-desc">暂停或结束占地，或关闭微信位置权限</text></view>
-      <view class="control"><text class="control-title">管理模式</text><text class="control-desc">可随时在真实模式与测试模式间切换</text></view>
+      <view class="control"><text class="control-title">管理记录</text><text class="control-desc">暂停或结束当前占地，管理本次运动记录</text></view>
     </view>
   </view>
 

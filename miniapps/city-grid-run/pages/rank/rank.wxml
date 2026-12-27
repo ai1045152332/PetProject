@@ -34,6 +34,5 @@
     </view>
     <view wx:if="{{status}}" class="leaderboard-notice" bindtap="refresh">{{status}}</view>
     <button wx:if="{{canLoadMoreFriends}}" class="btn btn-ghost leaderboard-more" bindtap="loadMoreFriends">加载更多</button>
-    <view wx:if="{{testMode}}" class="leaderboard-demo">测试数据</view>
   </view>
 </view>

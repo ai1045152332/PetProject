@@ -305,59 +305,19 @@ page {
 .season-card-main { display: flex; align-items: center; gap: 18rpx; min-width: 0; }
 .season-card-icon {
   position: relative;
-  flex: 0 0 96rpx;
-  width: 96rpx;
-  height: 96rpx;
-  border: 3rpx solid rgba(255, 255, 255, .92);
-  border-radius: 27rpx;
-  background: linear-gradient(145deg, #59adff 0%, #2d83ee 52%, #1b62d2 100%);
+  flex: 0 0 94rpx;
+  width: 94rpx;
+  height: 112rpx;
+  border-radius: 21rpx;
+  background: #0f75d8;
   box-shadow: 0 7rpx 18rpx rgba(18, 78, 148, .22);
   box-sizing: border-box;
-  overflow: visible;
+  overflow: hidden;
 }
-.season-card-icon::before {
-  content: '';
-  position: absolute;
-  top: 3rpx;
-  right: 3rpx;
-  bottom: 3rpx;
-  left: 3rpx;
-  border-radius: 22rpx;
-  opacity: .2;
-  background-image:
-    linear-gradient(30deg, rgba(255, 255, 255, .8) 12%, transparent 12.5%, transparent 87%, rgba(255, 255, 255, .8) 87.5%),
-    linear-gradient(150deg, rgba(255, 255, 255, .8) 12%, transparent 12.5%, transparent 87%, rgba(255, 255, 255, .8) 87.5%);
-  background-size: 26rpx 44rpx;
-  pointer-events: none;
-}
-.season-card-trophy {
-  position: absolute;
-  z-index: 1;
-  top: 9rpx;
-  left: 12rpx;
-  width: 66rpx;
-  height: 66rpx;
-}
-.season-card-pin {
-  position: absolute;
-  z-index: 2;
-  right: -5rpx;
-  bottom: -5rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 42rpx;
-  height: 42rpx;
-  border: 3rpx solid #ffffff;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 5rpx 12rpx rgba(18, 78, 148, .24);
-  box-sizing: border-box;
-}
-.season-card-pin image {
+.season-card-ranking {
   display: block;
-  width: 34rpx;
-  height: 34rpx;
+  width: 100%;
+  height: 100%;
 }
 .season-card-copy { flex: 1; min-width: 0; }
 .season-card-heading { display: flex; align-items: center; gap: 12rpx; min-width: 0; }

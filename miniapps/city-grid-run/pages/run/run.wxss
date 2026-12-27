@@ -16,6 +16,7 @@
   background: #e8eef2;
   overflow: hidden;
 }
+.home-page .map-area { flex: 1 1 auto; min-height: 38vh; }
 .map, .view-map {
   position: absolute;
   left: 0;
@@ -194,6 +195,11 @@
   background: var(--ui-surface);
   overflow: hidden;
 }
+.home-page .run-sheet {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 62vh;
+}
 .activity-card {
   padding: 24rpx 26rpx 24rpx;
   border: 1rpx solid var(--ui-line);
@@ -273,6 +279,11 @@
   min-height: 0;
   overflow-y: auto;
 }
+.home-page .panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding-bottom: 24rpx;
+}
 .pane { flex: 1; }
 .leaderboard-pane { flex: 0 0 auto; }
 .friend-invite-card {
@@ -347,9 +358,9 @@
 .profile-section + .profile-section { margin-top: 26rpx; }
 .profile-pane { display: flex; flex-direction: column; row-gap: 26rpx; }
 .profile-pane .profile-section + .profile-section { margin-top: 0; }
-.profile-header { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; padding: 4rpx 0; }
+.profile-header { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; min-height: 76rpx; padding: 4rpx 0; }
 .profile-identity { flex: 1; min-width: 0; display: flex; align-items: center; gap: 18rpx; }
-.profile-header .profile-edit { padding: 16rpx 20rpx; border-radius: 18rpx; }
+.profile-header .profile-edit { border-radius: 18rpx; }
 .profile-overview { padding: 26rpx 28rpx; border: 1rpx solid var(--ui-line); border-radius: 28rpx; background: #ffffff; }
 .profile-overview-label { display: block; color: var(--ui-text); font-size: 23rpx; line-height: 1.4; }
 .profile-overview-total { margin-top: 4rpx; color: var(--ui-ink); font-size: 62rpx; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -359,14 +370,15 @@
 .profile-overview-metric { flex: 1; min-width: 0; }
 .profile-overview-value { display: block; margin-top: 4rpx; color: var(--ui-ink); font-size: 27rpx; font-weight: 650; font-variant-numeric: tabular-nums; }
 .profile-menu { border: 1rpx solid var(--ui-line); border-radius: 28rpx; background: #ffffff; overflow: hidden; }
-.profile-menu-row { display: flex; align-items: center; gap: 18rpx; width: 100%; min-height: 94rpx; margin: 0; padding: 20rpx 24rpx; border-radius: 0; background: #ffffff; color: var(--ui-ink); font-size: 27rpx; line-height: 1.4; text-align: left; font-weight: 500; box-sizing: border-box; }
+.profile-menu-row { position: relative; display: flex; align-items: center; gap: 18rpx; width: 100%; height: 96rpx; margin: 0; padding: 0 24rpx; border-radius: 0; background: #ffffff; color: var(--ui-ink); font-size: 27rpx; line-height: 40rpx; text-align: left; font-weight: 500; box-sizing: border-box; }
 .profile-menu-row + .profile-menu-row { border-top: 1rpx solid var(--ui-line); }
-.profile-menu-row::after { border: 0; }
-.profile-menu-row[disabled] { color: var(--ui-text); background: #ffffff; }
-.profile-menu-icon { position: relative; width: 34rpx; height: 36rpx; flex: 0 0 34rpx; color: var(--ui-accent-text); }
+.profile-menu-row-disabled { color: var(--ui-text); }
+.profile-menu-icon { position: relative; display: block; width: 34rpx; height: 36rpx; flex: 0 0 34rpx; color: var(--ui-accent-text); box-sizing: border-box; }
+.profile-share-button { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; opacity: 0; box-sizing: border-box; }
+.profile-share-button::after { border: 0; }
 .profile-friends-icon::before { content: ''; position: absolute; top: 2rpx; left: 3rpx; width: 12rpx; height: 12rpx; border: 2rpx solid currentColor; border-radius: 50%; box-shadow: 15rpx 2rpx 0 -2rpx var(--ui-accent-text); box-sizing: border-box; }
 .profile-friends-icon::after { content: ''; position: absolute; bottom: 2rpx; left: 0; width: 24rpx; height: 14rpx; border: 2rpx solid currentColor; border-radius: 12rpx 12rpx 4rpx 4rpx; box-sizing: border-box; }
-.profile-menu-label { flex: 1; }
+.profile-menu-label { flex: 1; min-width: 0; display: block; }
 .profile-icon-share { position: relative; width: 34rpx; height: 36rpx; }
 .profile-icon-share-tray {
   position: absolute;
@@ -408,10 +420,11 @@
 .profile-head { top: 16rpx; width: 20rpx; height: 20rpx; border-radius: 50%; }
 .profile-body { bottom: 16rpx; width: 36rpx; height: 20rpx; border-radius: 18rpx 18rpx 8rpx 8rpx; }
 .profile-name { color: var(--ui-ink); font-size: 30rpx; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-chevron { flex: 0 0 auto; width: 14rpx; height: 14rpx; margin-right: 4rpx; border-top: 3rpx solid #94a3b8; border-right: 3rpx solid #94a3b8; transform: rotate(45deg); }
+.profile-chevron { flex: 0 0 14rpx; width: 14rpx; height: 14rpx; margin: 0 4rpx 0 0; border-top: 3rpx solid #94a3b8; border-right: 3rpx solid #94a3b8; transform: rotate(45deg); box-sizing: border-box; }
+.profile-settings .profile-setting { min-height: 100rpx; box-sizing: border-box; }
 .profile-setting > text { flex-shrink: 0; color: var(--ui-ink); }
 .profile-setting-trailing { display: flex; align-items: center; justify-content: flex-end; gap: 14rpx; min-width: 0; }
-.profile-setting-value { font-size: 24rpx; white-space: nowrap; }
+.profile-setting-value { display: flex; align-items: center; font-size: 24rpx; line-height: 1.4; white-space: nowrap; }
 .setting-copy { display: flex; flex-direction: column; min-width: 0; }
 .setting-copy > text:first-child { color: var(--ui-ink); font-size: 26rpx; }
 .setting-note { margin-top: 4rpx; color: var(--ui-text); font-size: 21rpx; }
@@ -419,7 +432,7 @@
 .setting-switch-knob { width: 44rpx; height: 44rpx; border-radius: 50%; background: #fff; box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, .25); transition: transform .18s; }
 .setting-switch.on { background: var(--ui-accent); }
 .setting-switch.on .setting-switch-knob { transform: translateX(36rpx); }
-.profile-edit { flex-shrink: 0; margin: 0; padding: 16rpx 20rpx; border-radius: 999rpx; background: var(--ui-accent-soft); color: var(--ui-accent-text); font-size: 24rpx; line-height: 1.4; }
+.profile-edit { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: auto; height: 64rpx; margin: 0; padding: 0 20rpx; border: 0; border-radius: 999rpx; background: var(--ui-accent-soft); color: var(--ui-accent-text); font-size: 24rpx; line-height: 1; white-space: nowrap; box-sizing: border-box; }
 .profile-edit::after { border: 0; }
 .color-picker-mask {
   position: fixed;

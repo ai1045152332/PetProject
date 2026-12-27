@@ -1472,6 +1472,9 @@ Page({
     }
     toast('完成一次占地后可查看详细战绩');
   },
+  showFeatureComingSoon() {
+    toast('功能开发中');
+  },
   saveTestRun() {
     store.saveCells(this.cells, true);
     const totalCells = store.countCells(this.cells, 'me');

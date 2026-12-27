@@ -331,6 +331,18 @@
 .activity-time { letter-spacing: -1rpx; }
 .activity-unit { margin-left: 8rpx; color: var(--ui-text); font-size: 22rpx; font-weight: 600; }
 .activity-hint { display: block; margin-top: 8rpx; color: var(--ui-text); font-size: 23rpx; line-height: 1.45; }
+.activity-location-notice { margin-top: 12rpx; color: var(--ui-text); font-size: 23rpx; line-height: 1.45; }
+.activity-location-settings {
+  width: fit-content;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 8rpx;
+  background: transparent;
+  color: var(--ui-accent-text);
+  font-size: 24rpx;
+  line-height: 88rpx;
+}
+.activity-location-settings::after { border: 0; }
 .activity-actions { display: flex; gap: 14rpx; margin-top: 18rpx; }
 .activity-primary,
 .activity-secondary {

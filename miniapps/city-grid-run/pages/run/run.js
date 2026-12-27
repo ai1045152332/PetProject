@@ -42,6 +42,7 @@ Page({
     positionKnown: false,
     tracking: false,
     paused: false,
+    locationMode: '',
     runBtnText: '开始占地',
     statusText: '准备出发',
     showClaimProgress: false,
@@ -157,7 +158,8 @@ Page({
     this.pendingRun = testMode ? null : store.getPendingRun();
     this.running = false;
     this.wasRunning = false;
-    this.backgroundTracking = false;
+    this.resumeRunOnShow = false;
+    this.locationSettingsOpen = false;
     this.stopCellReportTimer();
     this.activeRunId = null;
     this.reportedCellKeys = {};
@@ -203,6 +205,7 @@ Page({
       mapMarkers: [], viewCells: [], viewLines: [], viewAvatars: [],
       distance: 0, distanceKmText: '0.00', elapsedText: '00:00',
       paused: false,
+      locationMode: '',
       runBtnText: outsideCity ? '当前城市不可占地' : '开始占地',
       statusText: needLogin ? '正在登录微信' : (outsideCity ? '当前位置不在' + selectedCity.name + '，可查看榜单' : '准备出发')
     });
@@ -425,20 +428,25 @@ Page({
     });
   },
   onHide() {
-    if (this.running) {
+    this.pageHidden = true;
+    if (!this.running) return;
+    if (this.data.testMode) {
+      this.pauseRun();
+    } else if (this.data.locationMode === 'foreground') {
+      this.suspendForegroundRun();
+    } else {
       this.reportClaimedCells();
-      if (!this.backgroundTracking) {
-        this.pauseRun('后台定位未开启，运动已暂停');
-      }
     }
   },
   onShow() {
+    this.pageHidden = false;
     if (this.openingResult && this.summary) {
       this.openingResult = false;
       this.wasRunning = false;
       this.initRun(this.data.testMode, false);
       return;
     }
+    this.resumeForegroundRun();
     if (this.wasRunning && !this.summary && !this.running && !this.data.paused) {
       this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '运动已暂停' });
     }
@@ -908,6 +916,43 @@ Page({
     this.stopRun();
     this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText });
   },
+  suspendForegroundRun(statusText = '后台定位未开启，离开期间的轨迹未记录') {
+    this.pauseRun(statusText);
+    this.resumeRunOnShow = true;
+  },
+  resumeForegroundRun() {
+    if (!this.resumeRunOnShow || this.pageHidden || this.locationSettingsOpen) return;
+    this.resumeRunOnShow = false;
+    this.startRun(false);
+  },
+  openBackgroundLocationSettings() {
+    if (this.locationSettingsOpen) return;
+    const unavailable = () => toast('请在小程序右上角菜单的设置中开启后台定位');
+    if (typeof wx.openSetting !== 'function') {
+      unavailable();
+      return;
+    }
+    const version = this.modeVersion;
+    this.locationSettingsOpen = true;
+    const finish = () => {
+      if (this.modeVersion !== version) return;
+      this.locationSettingsOpen = false;
+      this.resumeForegroundRun();
+    };
+    try {
+      wx.openSetting({
+        success: () => {
+          if (this.modeVersion !== version || !this.running || this.data.locationMode !== 'foreground') return;
+          this.suspendForegroundRun();
+        },
+        fail: () => { if (this.modeVersion === version) unavailable(); },
+        complete: finish
+      });
+    } catch (error) {
+      unavailable();
+      finish();
+    }
+  },
   discardCurrentRun() {
     if (this.uploading || this.authorizing) return;
     if (this.pendingRun) {
@@ -1119,7 +1164,7 @@ Page({
     }
     this.running = false;
     this.resetClaimProgress();
-    this.backgroundTracking = false;
+    this.resumeRunOnShow = false;
     this.stopCellReportTimer();
     if (this.stopTracking) this.stopTracking();
     this.stopTracking = null;
@@ -1127,13 +1172,13 @@ Page({
     this.lastPoint = null;
     this.runTracking.reset();
   },
-  startRun() {
+  startRun(requestBackgroundPermission = true) {
     if (this.requireLogin()) return;
     if (!this.data.testMode && this.data.outsideCity) {
       toast('当前位置不在所选城市，仅可查看榜单');
       return;
     }
-    if (this.running || this.summary || this.pendingRun) return;
+    if (this.running || this.summary || this.pendingRun || this.pageHidden || this.locationSettingsOpen) return;
     this.running = true;
     this.wasRunning = true;
     if (!this.data.testMode) {
@@ -1143,6 +1188,7 @@ Page({
     this.setData({
       paused: false,
       tracking: true,
+      locationMode: this.data.testMode ? '' : 'starting',
       runBtnText: '暂停',
       statusText: this.data.testMode ? '模拟定位采点中' : '等待微信定位'
     });
@@ -1152,15 +1198,32 @@ Page({
       this.buildRender();
     }
     const stopTracking = loc.startTracking((pt, simulatedSeconds) => this.onPoint(pt, simulatedSeconds), err => {
+      console.error('location error', err);
+      if (this.pageHidden) {
+        this.suspendForegroundRun('定位启动中断，离开期间的轨迹未记录');
+        return;
+      }
       this.stopRun();
       this.wasRunning = false;
-      this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '定位失败' });
+      this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '定位失败，请检查微信和手机的定位权限' });
       toast('无法定位，请检查定位权限后重试');
-      console.error('location error', err);
-    }, this.mockRoute, background => {
-      if (this.running) this.backgroundTracking = !!background;
+    }, {
+      mockRoute: this.mockRoute,
+      requestBackgroundPermission,
+      isVisible: () => !this.pageHidden,
+      onMode: (locationMode, error) => {
+        if (!this.running) return;
+        this.setData({ locationMode });
+        if (error) console.warn('background location unavailable', error.errCode || error.errno || error.errMsg);
+        if (locationMode === 'foreground' && this.pageHidden) this.suspendForegroundRun();
+      },
+      onLocationError: error => {
+        this.showLocationInterrupted('定位暂时中断，等待重新定位');
+        console.warn('continuous location error', error && (error.errCode || error.errno));
+      }
     });
     if (this.running) this.stopTracking = stopTracking;
+    else stopTracking();
   },
   claimHere(pt, dwellStartIdx) {
     const cell = grid.cellOf(pt.latitude, pt.longitude);
@@ -1234,7 +1297,7 @@ Page({
       }
       clearTimeout(this.locationGapTimer);
       this.locationGapTimer = setTimeout(() => {
-        if (this.running) this.setData({ statusText: '定位已中断，等待重新定位' });
+        if (this.running) this.showLocationInterrupted('定位已中断，等待重新定位');
       }, MAX_GAP_MS + 1);
     }
     this.lastPoint = pt;
@@ -1253,6 +1316,10 @@ Page({
       this.loadNearbyCells();
       if (this.runPoints.length >= MAX_RUN_POINTS || this.elapsed >= MAX_RUN_SECONDS) this.endRun();
     }
+  },
+  showLocationInterrupted(statusText) {
+    this.resetClaimProgress();
+    this.setData({ statusText });
   },
   updateClaimProgress(sample) {
     const timeRemaining = Math.max(0, Math.ceil((sample.remainingMs || 0) / 1000));

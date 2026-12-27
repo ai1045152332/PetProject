@@ -9,6 +9,8 @@ const MOCK_TIME_SCALE = 10;
 const MOCK_STEP_METERS = MOCK_TICK_MS * MOCK_TIME_SCALE / MOCK_PACE_SECONDS_PER_KM;
 const SAMPLE_INTERVAL_MS = 3000;
 const FALLBACK_INTERVAL_MS = 5000;
+const BACKGROUND_LOCATION_SCOPE = 'scope.userLocationBackground';
+let latestLocationAttempt;
 
 // 模拟移动环线（米偏移 [东, 南]）
 const ROUTE_OFFSETS = [
@@ -34,7 +36,8 @@ function createMockRoute(origin) {
   };
 }
 
-function startTracking(onPoint, onError, mockRoute, onMode) {
+function startTracking(onPoint, onError, options) {
+  const { mockRoute, onMode, onLocationError, isVisible, requestBackgroundPermission } = options;
   if (mockRoute) {
     const route = mockRoute.route || ROUTE;
     onPoint(mockRoute.position, 0);
@@ -58,8 +61,10 @@ function startTracking(onPoint, onError, mockRoute, onMode) {
     return () => clearInterval(timer);
   }
 
+  const attempt = {};
   let active = true;
   let listening = false;
+  let started = false;
   let lastSampleAt = null;
   let fallbackTimer;
   let locating = false;
@@ -67,23 +72,26 @@ function startTracking(onPoint, onError, mockRoute, onMode) {
     typeof wx.offLocationChangeError === 'function';
   // 静止时前台定位监听可能不回调，补采实时定位确认停留。
   const sampleIfQuiet = () => {
-    if (!active || locating || Date.now() - lastSampleAt < FALLBACK_INTERVAL_MS) return;
+    if (!active || !isVisible() || locating || Date.now() - lastSampleAt < FALLBACK_INTERVAL_MS) return;
     locating = true;
     const requestedAfter = lastSampleAt;
     wx.getLocation({
       type: 'gcj02',
       isHighAccuracy: true,
-      success: res => { if (lastSampleAt === requestedAfter) handler(res); },
+      success: res => { if (isVisible() && lastSampleAt === requestedAfter) handler(res); },
       complete: () => { locating = false; }
     });
   };
   const handler = res => {
-    if (!active || !Number.isFinite(res.latitude) || !Number.isFinite(res.longitude)) return;
+    if (!active || !started || !res || !Number.isFinite(res.latitude) || !Number.isFinite(res.longitude)) return;
     const now = Date.now();
     if (lastSampleAt !== null && now - lastSampleAt < SAMPLE_INTERVAL_MS) return;
     // 同格静止点也用于确认停留，定位质量和里程由轨迹规则分别处理。
     lastSampleAt = now;
     onPoint(res);
+  };
+  const handleLocationError = err => {
+    if (active && started) onLocationError(err);
   };
   const stop = () => {
     if (!active) return;
@@ -91,8 +99,8 @@ function startTracking(onPoint, onError, mockRoute, onMode) {
     clearInterval(fallbackTimer);
     if (listening) {
       wx.offLocationChange(handler);
-      if (canListenForErrors) wx.offLocationChangeError(fail);
-      wx.stopLocationUpdate();
+      if (canListenForErrors) wx.offLocationChangeError(handleLocationError);
+      if (latestLocationAttempt === attempt) wx.stopLocationUpdate();
     }
   };
   const fail = err => {
@@ -111,35 +119,54 @@ function startTracking(onPoint, onError, mockRoute, onMode) {
     isHighAccuracy: true,
     success: res => {
       if (!active) return;
+      const initialSampleAt = Date.now();
       listening = true;
       wx.onLocationChange(handler);
-      if (canListenForErrors) wx.onLocationChangeError(fail);
-      const started = background => {
-        if (!active) return;
-        if (typeof onMode === 'function') onMode(background);
-        if (lastSampleAt === null) handler(res);
+      if (canListenForErrors) wx.onLocationChangeError(handleLocationError);
+      const finishStart = background => {
+        if (!active) {
+          if (latestLocationAttempt === attempt) wx.stopLocationUpdate();
+          return;
+        }
+        started = true;
+        if (background) onMode('background');
+        if (isVisible() && Date.now() - initialSampleAt < FALLBACK_INTERVAL_MS) handler(res);
         if (active) fallbackTimer = setInterval(sampleIfQuiet, 1000);
       };
-      const startForeground = () => {
+      const startForeground = backgroundError => {
         if (!active) return;
-        wx.startLocationUpdate({
-          type: 'gcj02',
-          success: () => started(false),
-          fail
-        });
+        onMode('foreground', backgroundError);
+        if (!active || !isVisible()) return;
+        latestLocationAttempt = attempt;
+        try {
+          wx.startLocationUpdate({ type: 'gcj02', success: () => finishStart(false), fail });
+        } catch (error) {
+          fail(error);
+        }
       };
-      if (typeof wx.startLocationUpdateBackground === 'function') {
+      const startBackground = () => {
+        if (!active) return;
+        latestLocationAttempt = attempt;
         try {
           wx.startLocationUpdateBackground({
             type: 'gcj02',
-            success: () => started(true),
+            success: () => finishStart(true),
             fail: startForeground
           });
-        } catch (err) {
-          startForeground();
+        } catch (error) {
+          startForeground(error);
+        }
+      };
+      if (typeof wx.startLocationUpdateBackground !== 'function') {
+        startForeground();
+      } else if (requestBackgroundPermission && isVisible() && typeof wx.authorize === 'function') {
+        try {
+          wx.authorize({ scope: BACKGROUND_LOCATION_SCOPE, complete: startBackground });
+        } catch (error) {
+          startBackground();
         }
       } else {
-        startForeground();
+        startBackground();
       }
     },
     fail

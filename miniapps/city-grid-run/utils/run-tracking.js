@@ -11,6 +11,7 @@ const MAX_SPEED_MPS = 5;
 const MAX_STEP_SPEED_MPS = 12;
 const MIN_MOVEMENT_METERS = 5;
 const MIN_MOVING_SPEED_MPS = 0.4;
+const STARTUP_SPEED_GRACE_SAMPLES = 3;
 
 class RunTracking {
   constructor() {
@@ -19,6 +20,7 @@ class RunTracking {
 
   reset() {
     this.speedSamples = [];
+    this.validSamples = 0;
     this.distanceAnchor = null;
     this.cell = null;
     this.cellSince = 0;
@@ -38,6 +40,7 @@ class RunTracking {
     const cell = grid.cellKey(row, col);
     if (!previous || point.segmentStart || gap > MAX_GAP_MS) {
       this.reset();
+      this.validSamples = 1;
       this.speedSamples.push(point);
       this.distanceAnchor = point;
       this.cell = cell;
@@ -60,9 +63,25 @@ class RunTracking {
     const anchor = this.speedSamples[0];
     const windowMs = point.timestampMs - anchor.timestampMs;
     this.speedSamples.push(point);
-    if (stepDistance * 1000 > MAX_STEP_SPEED_MPS * gap ||
-        (windowMs >= MIN_SPEED_WINDOW_MS &&
-         grid.distanceMeters(anchor, point) * 1000 > MAX_SPEED_MPS * windowMs)) {
+    this.validSamples += 1;
+    const speedExceeded = stepDistance * 1000 > MAX_STEP_SPEED_MPS * gap ||
+      (windowMs >= MIN_SPEED_WINDOW_MS &&
+       grid.distanceMeters(anchor, point) * 1000 > MAX_SPEED_MPS * windowMs);
+    if (speedExceeded && this.validSamples <= STARTUP_SPEED_GRACE_SAMPLES) {
+      this.speedSamples = [point];
+      this.distanceAnchor = point;
+      this.cell = cell;
+      this.cellSince = point.timestampMs;
+      this.cellAnchor = point;
+      this.cellDistance = 0;
+      return {
+        movingMs: 0,
+        remainingMs: DWELL_MS,
+        remainingMeters: CELL_CLAIM_DISTANCE_METERS,
+        claimed: false
+      };
+    }
+    if (speedExceeded) {
       this.cell = null;
       this.cellSince = 0;
       this.cellDistance = 0;

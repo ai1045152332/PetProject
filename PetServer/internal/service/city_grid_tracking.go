@@ -18,11 +18,13 @@ const (
 	cityGridMaxStepSpeedMPS   = 12
 	cityGridMinMovementMeters = 5
 	cityGridMinMovingSpeedMPS = 0.4 // 约 1.44 公里/小时，过滤静止 GPS 漂移
+	cityGridStartupSpeedGrace = 3   // 首屏定位校准期允许重新建立基准
 )
 
 type cityGridTracking struct {
 	city           string
 	speedSamples   []model.CityGridPoint
+	validSamples   int
 	distanceAnchor model.CityGridPoint
 	cell           model.CityGridCoordinate
 	cellSince      int64
@@ -44,6 +46,7 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 	}
 	if len(t.speedSamples) == 0 || point.SegmentStart || gap > cityGridDwellMaxGapMS {
 		t.speedSamples = append(t.speedSamples[:0], point)
+		t.validSamples = 1
 		t.distanceAnchor = point
 		t.cell, t.cellSince = cell, point.TimestampMS
 		t.cellAnchor, t.cellDistance, t.qualifiedAt = point, 0, 0
@@ -59,9 +62,18 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 	anchor := t.speedSamples[0]
 	windowMS := point.TimestampMS - anchor.TimestampMS
 	t.speedSamples = append(t.speedSamples, point)
-	if stepDistance*1000 > cityGridMaxStepSpeedMPS*float64(gap) ||
+	t.validSamples++
+	speedExceeded := stepDistance*1000 > cityGridMaxStepSpeedMPS*float64(gap) ||
 		(windowMS >= cityGridMinSpeedWindowMS &&
-			cityGridDistance(anchor, point)*1000 > cityGridMaxSpeedMPS*float64(windowMS)) {
+			cityGridDistance(anchor, point)*1000 > cityGridMaxSpeedMPS*float64(windowMS))
+	if speedExceeded && t.validSamples <= cityGridStartupSpeedGrace {
+		t.speedSamples = append(t.speedSamples[:0], point)
+		t.distanceAnchor = point
+		t.cell, t.cellSince = cell, point.TimestampMS
+		t.cellAnchor, t.cellDistance, t.qualifiedAt = point, 0, 0
+		return 0, 0, 0, nil
+	}
+	if speedExceeded {
 		t.cellSince = 0
 		t.cellDistance = 0
 		t.distanceAnchor = point

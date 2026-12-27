@@ -96,3 +96,37 @@ func TestCityGridSettleRunDwell(t *testing.T) {
 		})
 	}
 }
+
+func TestCityGridTrackingRebasesInitialLocationJump(t *testing.T) {
+	accuracy := 5.0
+	firstLat, firstLng := cityGridTestHexCenter(model.CityGridBeijing, 0, 0)
+	secondLat, secondLng := cityGridTestHexCenter(model.CityGridBeijing, 0, 3)
+	point := func(latitude, longitude float64, timestampMS int64) model.CityGridPoint {
+		return model.CityGridPoint{
+			Latitude: latitude, Longitude: longitude, TimestampMS: timestampMS, Accuracy: &accuracy,
+		}
+	}
+	tracking := cityGridTracking{city: model.CityGridBeijing}
+	if _, _, _, qualified := tracking.add(point(firstLat, firstLng, 0)); qualified != nil {
+		t.Fatalf("first sample unexpectedly qualified: %+v", qualified)
+	}
+	if _, _, _, qualified := tracking.add(point(secondLat, secondLng, 1000)); qualified != nil {
+		t.Fatalf("startup jump unexpectedly qualified: %+v", qualified)
+	}
+	if tracking.cellSince != 1000 {
+		t.Fatalf("startup jump was not rebased: cellSince = %d", tracking.cellSince)
+	}
+	for _, timestampMS := range []int64{5000, 10000, 15000} {
+		if _, _, _, qualified := tracking.add(point(secondLat, secondLng, timestampMS)); qualified != nil {
+			t.Fatalf("sample at %d unexpectedly qualified: %+v", timestampMS, qualified)
+		}
+	}
+	_, _, _, qualified := tracking.add(point(secondLat, secondLng, 21000))
+	if qualified == nil {
+		t.Fatal("stable position did not qualify after the 20 second dwell")
+	}
+	expected := cityGridCellOfCity(model.CityGridBeijing, secondLat, secondLng)
+	if *qualified != expected {
+		t.Fatalf("qualified cell = %+v, want %+v", *qualified, expected)
+	}
+}

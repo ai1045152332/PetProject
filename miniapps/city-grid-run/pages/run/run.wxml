@@ -92,8 +92,6 @@
                 </view>
               </view>
               <text class="activity-hint">{{paused ? (statusText === '运动已暂停' ? '点击继续可恢复记录。' : statusText + '。点击继续可恢复记录。') : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : '开始后记录已走里程，并持续点亮经过的格子。')}}</text>
-              <view wx:if="{{!testMode && tracking && locationMode === 'starting'}}" class="activity-hint">定位启动后再锁屏。</view>
-              <view wx:if="{{!testMode && tracking && locationMode === 'background'}}" class="activity-hint">后台定位已开启。</view>
               <view wx:if="{{!testMode && (tracking || paused) && locationMode === 'foreground'}}" class="activity-location-notice">
                 <text>当前仅能在前台记录。要锁屏继续记录，请在位置信息设置中允许离开小程序后使用。</text>
                 <button class="activity-location-settings" bindtap="openBackgroundLocationSettings">打开定位设置</button>

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>使用教程 · 城格跑</title>
+<style>
+:root {
+  --blue: #3d82f6;
+  --blue-soft: #edf4ff;
+  --green: #2f8a5c;
+  --green-soft: #e8f5ed;
+  --red: #d45748;
+  --orange: #e27a24;
+  --ink: #1c1c1e;
+  --text: #686d77;
+  --surface: #f2f2f7;
+  --line: rgba(60, 60, 67, .13);
+}
+* { box-sizing: border-box; }
+html { background: var(--surface); }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--surface);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 720px; margin: 0 auto; padding: 24px 16px calc(44px + env(safe-area-inset-bottom)); }
+.hero { padding: 8px 6px 20px; }
+.eyebrow { margin: 0 0 7px; color: var(--blue); font-size: 13px; font-weight: 750; letter-spacing: .08em; }
+h1 { margin: 0; font-size: 30px; line-height: 1.2; letter-spacing: -.025em; }
+.intro { margin: 12px 0 0; color: var(--text); font-size: 15px; }
+.steps-nav { display: flex; gap: 7px; margin-top: 18px; overflow-x: auto; }
+.steps-nav span {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .75);
+  color: #525761;
+  font-size: 12px;
+  font-weight: 650;
+}
+.step {
+  margin-top: 16px;
+  padding: 20px 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 8px 26px rgba(15, 23, 42, .045);
+}
+.step-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.step-no {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 800;
+}
+.step.green .step-no { background: var(--green-soft); color: var(--green); }
+.step.orange .step-no { background: #fff3e6; color: var(--orange); }
+h2 { margin: 0; font-size: 19px; line-height: 1.3; }
+.desc { margin: 6px 0 14px; color: var(--text); font-size: 14px; }
+.points { margin: 14px 0 0; padding: 0; list-style: none; }
+.points li {
+  position: relative;
+  padding: 8px 0 8px 19px;
+  color: #41454d;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+}
+.points li::before {
+  content: "";
+  position: absolute;
+  top: 17px;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.points b { color: var(--ink); font-weight: 650; }
+.mock-map {
+  position: relative;
+  height: 228px;
+  overflow: hidden;
+  border: 1px solid #dbe4ec;
+  border-radius: 18px;
+  background:
+    linear-gradient(150deg, rgba(255,255,255,.88), rgba(255,255,255,.5)),
+    #e8eef3;
+}
+.mock-map::before,
+.mock-map::after {
+  content: "";
+  position: absolute;
+  background: rgba(255,255,255,.92);
+  transform: rotate(-19deg);
+}
+.mock-map::before { top: 53%; left: -5%; width: 110%; height: 16px; }
+.mock-map::after { top: -15%; left: 48%; width: 13px; height: 140%; transform: rotate(14deg); }
+.mock-pill {
+  position: absolute;
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.96);
+  color: #343840;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, .1);
+}
+.mock-pill.city { top: 10px; left: 10px; }
+.mock-pill.mode { top: 10px; right: 10px; }
+.mock-pill.help { top: 43px; left: 50%; color: var(--blue); transform: translateX(-50%); }
+.mock-card {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  left: 12px;
+  z-index: 2;
+  padding: 11px 12px;
+  border-radius: 15px;
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .12);
+}
+.mock-card-title { font-size: 12px; font-weight: 750; }
+.mock-metrics { display: flex; gap: 16px; margin-top: 5px; }
+.mock-metric span { display: block; color: var(--text); font-size: 8px; }
+.mock-metric b { font-size: 16px; }
+.mock-start {
+  margin-top: 8px;
+  padding: 7px;
+  border-radius: 9px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+.hex-demo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #dbe4ec;
+  border-radius: 18px;
+  background: #edf2f6;
+}
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.rule {
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.rule b { display: block; color: var(--ink); font-size: 15px; }
+.rule span { color: var(--text); font-size: 12px; }
+.mock-result {
+  padding: 14px;
+  border-radius: 18px;
+  background: #111d30;
+  color: #fff;
+}
+.mock-result-label { color: #9eb2cd; font-size: 11px; }
+.mock-result-number { margin-top: 2px; font-size: 27px; font-weight: 800; line-height: 1.15; }
+.mock-result-number small { margin-left: 5px; font-size: 12px; font-weight: 600; }
+.mock-result-row { display: flex; gap: 10px; margin-top: 12px; }
+.mock-result-box { flex: 1; padding: 9px; border-radius: 11px; background: rgba(255,255,255,.09); }
+.mock-result-box span { display: block; color: #aebed3; font-size: 9px; }
+.mock-result-box b { font-size: 13px; }
+.two-mocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mini-panel { padding: 12px; border-radius: 16px; background: var(--surface); }
+.mini-title { margin-bottom: 8px; font-size: 12px; font-weight: 750; }
+.mini-tabs { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #e3e7ee; }
+.mini-tabs span { flex: 1; padding: 5px 2px; border-radius: 8px; color: var(--text); font-size: 9px; text-align: center; }
+.mini-tabs .on { background: #fff; color: var(--ink); font-weight: 750; }
+.mini-rank { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 10px; }
+.mini-rank i { width: 18px; height: 18px; border-radius: 50%; background: var(--color); }
+.mini-rank b { flex: 1; }
+.invite-box { margin-top: 9px; padding: 10px; border-radius: 11px; background: var(--blue-soft); }
+.invite-box b { display: block; font-size: 10px; }
+.invite-box span { display: block; margin-top: 2px; color: var(--text); font-size: 8px; }
+.invite-btn { margin-top: 7px; padding: 6px; border-radius: 8px; background: #fff; color: var(--blue); font-size: 9px; font-weight: 750; text-align: center; }
+.tip {
+  margin-top: 16px;
+  padding: 17px 18px;
+  border: 1px solid #f0dfb8;
+  border-radius: 20px;
+  background: #fff9ed;
+  color: #6d5324;
+}
+.tip strong { display: block; margin-bottom: 6px; color: #5e4314; font-size: 15px; }
+.tip ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.tip li + li { margin-top: 4px; }
+.foot { padding: 24px 8px 0; color: #8a8f98; font-size: 12px; line-height: 1.7; text-align: center; }
+@media (max-width: 360px) {
+  h1 { font-size: 27px; }
+  .two-mocks, .rule-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">城格跑 · 新手指南</p>
+    <h1>4 步学会占领你的城市</h1>
+    <p class="intro">从选择城市、开始记录，到点亮格子、查看排行榜，跟着下面几步走就可以。</p>
+    <div class="steps-nav">
+      <span>开始占地</span><span>点亮格子</span><span>结束结算</span><span>榜单与好友</span>
+    </div>
+  </header>
+
+  <section class="step">
+    <div class="step-head"><div class="step-no">01</div><h2>选好城市，点击“开始占地”</h2></div>
+    <p class="desc">顶部左侧选择城市，确认模式后点击出发卡片里的蓝色按钮。</p>
+    <div class="mock-map" aria-label="占地首页操作示意">
+      <div class="mock-pill city">北京市⌄</div>
+      <div class="mock-pill mode">真实模式</div>
+      <div class="mock-pill help">? 使用教程</div>
+      <div class="mock-card">
+        <div class="mock-card-title">● 准备出发</div>
+        <div class="mock-metrics">
+          <div class="mock-metric"><span>已记录里程</span><b>0.00</b></div>
+          <div class="mock-metric"><span>用时</span><b>00:00</b></div>
+        </div>
+        <div class="mock-start">开始占地</div>
+      </div>
+    </div>
+    <ul class="points">
+      <li><b>真实模式：</b>记录真实运动，战绩会进入真实榜单。</li>
+      <li><b>测试模式：</b>使用模拟路线熟悉玩法，不会进入真实榜单。</li>
+      <li><b>城市范围：</b>当前位置不在所选城市时可以看榜，需要切换城市后才能占地。</li>
+    </ul>
+  </section>
+
+  <section class="step green">
+    <div class="step-head"><div class="step-no">02</div><h2>在格子里停留或移动，就能点亮</h2></div>
+    <p class="desc">开始占地并允许位置权限后，带着手机在城市里步行或跑步。</p>
+    <svg class="hex-demo" viewBox="0 0 340 190" role="img" aria-label="六边形领地示意">
+      <path d="M0 130 C100 95 190 125 340 52" fill="none" stroke="#fff" stroke-width="18"/>
+      <path d="M88 -20 C130 35 190 130 220 210" fill="none" stroke="#fff" stroke-width="13"/>
+      <g fill="#f8d9d4" stroke="#d45748" stroke-width="4" stroke-dasharray="9 6" stroke-linejoin="round">
+        <polygon points="72,24 93,36 93,60 72,72 51,60 51,36"/>
+        <polygon points="114,48 135,60 135,84 114,96 93,84 93,60"/>
+        <polygon points="72,72 93,84 93,108 72,120 51,108 51,84"/>
+      </g>
+      <g fill="#dcecdf" stroke="#2f8a5c" stroke-width="4" stroke-linejoin="round">
+        <polygon points="156,72 177,84 177,108 156,120 135,108 135,84"/>
+        <polygon points="198,72 219,84 219,108 198,120 177,108 177,84"/>
+        <polygon points="135,108 156,120 156,144 135,156 114,144 114,120"/>
+        <polygon points="177,108 198,120 198,144 177,156 156,144 156,120"/>
+        <polygon points="240,96 261,108 261,132 240,144 219,132 219,108"/>
+      </g>
+      <polygon points="198,72 219,84 219,108 198,120 177,108 177,84" fill="#d9e9ff" stroke="#3d82f6" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="198" cy="96" r="10" fill="#28b9df" stroke="#fff" stroke-width="4"/>
+      <text x="206" y="43" fill="#2f8a5c" font-size="12" font-weight="700">我的领地 · 实线</text>
+      <text x="20" y="154" fill="#d45748" font-size="12" font-weight="700">其他玩家 · 虚线</text>
+      <text x="209" y="154" fill="#3d82f6" font-size="12" font-weight="700">当前位置</text>
+    </svg>
+    <div class="rule-grid">
+      <div class="rule"><b>停留满 20 秒</b><span>在同一个格子里停留</span></div>
+      <div class="rule"><b>或移动满 30 米</b><span>在同一个格子里有效移动</span></div>
+    </div>
+    <ul class="points">
+      <li>自己的领地使用<b>实线外轮廓</b>，其他玩家使用<b>虚线外轮廓</b>。</li>
+      <li>手机需要授予位置权限；切出小程序后若提示暂停，回来后点击“继续”。</li>
+      <li>只在真实经过的格子中计时，不会自动补齐中间跳过的格子。</li>
+    </ul>
+  </section>
+
+  <section class="step orange">
+    <div class="step-head"><div class="step-no">03</div><h2>结束记录并完成结算</h2></div>
+    <p class="desc">点击“暂停”可以暂时停止记录；点击“结束记录”后会上传本次战绩。</p>
+    <div class="mock-result">
+      <div class="mock-result-label">本次占地已完成</div>
+      <div class="mock-result-number">1.24<small>公里</small></div>
+      <div class="mock-result-row">
+        <div class="mock-result-box"><span>本次新增</span><b>18 格</b></div>
+        <div class="mock-result-box"><span>累计地盘</span><b>0.36 km²</b></div>
+        <div class="mock-result-box"><span>用时</span><b>18 分钟</b></div>
+      </div>
+    </div>
+    <ul class="points">
+      <li>结算成功后会生成战绩卡片，并更新城市榜、好友榜和当前赛季数据。</li>
+      <li>网络不稳定时可以重试上传；上传失败不会影响已经结算的格子。</li>
+      <li>测试模式只在本地保存，不会上传到真实赛季榜单。</li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <div class="step-head"><div class="step-no">04</div><h2>查看排行榜，邀请好友一起玩</h2></div>
+    <p class="desc">底部“排行榜”里可以切换城市榜和好友榜；好友榜顶部可以发送邀请链接。</p>
+    <div class="two-mocks">
+      <div class="mini-panel">
+        <div class="mini-title">排行榜</div>
+        <div class="mini-tabs"><span class="on">城市榜</span><span>好友榜</span></div>
+        <div class="mini-rank"><i style="--color:#3d82f6"></i><b>玩家 42（我）</b><span>0.36 km²</span></div>
+        <div class="mini-rank"><i style="--color:#f97316"></i><b>玩家 17</b><span>0.28 km²</span></div>
+        <div class="mini-rank"><i style="--color:#10b981"></i><b>玩家 8</b><span>0.21 km²</span></div>
+      </div>
+      <div class="mini-panel">
+        <div class="mini-title">好友榜</div>
+        <div class="invite-box">
+          <b>邀请好友一起占地</b>
+          <span>发送小程序邀请链接</span>
+          <div class="invite-btn">邀请好友</div>
+        </div>
+      </div>
+    </div>
+    <ul class="points">
+      <li>对方打开邀请链接后会加入小程序好友榜，不需要读取微信通讯录。</li>
+      <li>在“我的”里可以切换个人领地色；地图、榜单和格子会同步使用该颜色。</li>
+      <li>“地盘显示个人头像”默认关闭，打开后其他玩家才会在地图上看到你的头像。</li>
+    </ul>
+  </section>
+
+  <aside class="tip">
+    <strong>第一次使用，记住这三点</strong>
+    <ul>
+      <li>真实占地前确认已经切到“真实模式”，并允许微信获取位置。</li>
+      <li>开始记录后尽量保持微信和小程序运行，运动结束记得点击“结束记录”。</li>
+      <li>地图只展示你实际点亮过的格子；其他玩家的领地外框是虚线。</li>
+    </ul>
+  </aside>
+
+  <footer class="foot">
+    城格跑 · 户外运动与城市领地玩法<br>
+    位置信息仅在主动开始占地并授权后使用
+  </footer>
+</main>
+</body>
+</html>

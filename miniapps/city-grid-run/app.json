@@ -5,7 +5,8 @@
     "pages/result/result",
     "pages/rank/rank",
     "pages/season-history/season-history",
-    "pages/privacy/privacy"
+    "pages/privacy/privacy",
+    "pages/tutorial/tutorial"
   ],
   "window": {
     "navigationBarBackgroundColor": "#ffffff",

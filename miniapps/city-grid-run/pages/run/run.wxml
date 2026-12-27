@@ -34,6 +34,11 @@
           <view class="city-pill"><view class="dot"></view><text>{{cityName}}</text></view>
         </picker>
         <view class="mode-pill" bindtap="toggleTestMode"><view class="mode-dot {{testMode ? 'test' : 'real'}}"></view><text>{{testMode ? '测试模式' : '真实模式'}}</text></view>
+        <view class="tutorial-fab {{tutorialSeen ? '' : 'is-new'}}" bindtap="openTutorial" aria-role="button" aria-label="打开使用教程">
+          <view class="tutorial-fab-icon">?</view>
+          <text>使用教程</text>
+          <view wx:if="{{!tutorialSeen}}" class="tutorial-new-dot"></view>
+        </view>
         <view class="locate-btn" bindtap="locateMe">
           <view class="locate-halo">
             <view class="locate-ring">

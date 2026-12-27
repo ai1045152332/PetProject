@@ -15,6 +15,7 @@ const MAX_RUN_SECONDS = 4 * 60 * 60;
 const CELL_REPORT_INTERVAL_MS = 15000;
 const MIN_MAP_SCALE = 14;
 const LOCATE_MAP_SCALE = 16;
+const TUTORIAL_SEEN_KEY = 'cityGridTutorialSeenV1';
 const initialCityPicker = cities.pickerState('beijing');
 
 Page({
@@ -56,6 +57,7 @@ Page({
     mapSubkey: '',
     showNativeMap: true,
     mapLoadFailed: false,
+    tutorialSeen: false,
     mapMarkers: [],
     viewCells: [],
     viewLines: [],
@@ -90,6 +92,13 @@ Page({
     loginError: ''
   },
   onLoad(options) {
+    let tutorialSeen = false;
+    try {
+      tutorialSeen = !!wx.getStorageSync(TUTORIAL_SEEN_KEY);
+    } catch (error) {
+      tutorialSeen = false;
+    }
+    this.setData({ tutorialSeen });
     if (options && options.scene === 'challenge' && options.score) {
       const score = Number(options.score);
       if (Number.isInteger(score) && score > 0 && score < 1000000) {
@@ -1527,6 +1536,15 @@ Page({
   },
   openPrivacyGuide() {
     wx.navigateTo({ url: '/pages/privacy/privacy' });
+  },
+  openTutorial() {
+    try {
+      wx.setStorageSync(TUTORIAL_SEEN_KEY, 1);
+    } catch (error) {
+      // 本地缓存不可用时仍允许打开教程。
+    }
+    this.setData({ tutorialSeen: true });
+    wx.navigateTo({ url: '/pages/tutorial/tutorial' });
   },
   saveTestRun() {
     store.saveCells(this.cells, true);

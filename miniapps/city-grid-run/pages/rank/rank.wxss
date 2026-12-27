@@ -8,4 +8,14 @@
 .rank-no { width: 44rpx; text-align: center; color: #64748b; font-weight: 700; }
 .rank-name { flex: 1; font-weight: 500; }
 .rank-val { color: #475569; font-variant-numeric: tabular-nums; font-size: 24rpx; }
-.swatch.player-avatar { width: 40rpx; height: 40rpx; flex-shrink: 0; border: 2rpx solid; border-radius: 50%; box-sizing: border-box; }
+.swatch.player-avatar {
+  flex: 0 0 40rpx;
+  width: 40rpx;
+  height: 40rpx;
+  min-width: 40rpx;
+  max-width: 40rpx;
+  border: 2rpx solid;
+  border-radius: 50%;
+  box-sizing: border-box;
+  overflow: hidden;
+}

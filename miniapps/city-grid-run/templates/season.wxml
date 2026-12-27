@@ -1,20 +1,24 @@
 <template name="season-header">
   <view wx:if="{{seasonCurrent}}" class="season-card">
-    <image class="season-card-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
-    <view class="season-card-copy">
-      <view class="season-card-heading">
-        <text class="season-card-title">第 <text class="season-card-number">{{seasonCurrent.number}}</text> 赛季</text>
-        <text class="season-card-live">进行中</text>
+    <view class="season-card-main">
+      <image class="season-card-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
+      <view class="season-card-copy">
+        <view class="season-card-heading">
+          <text class="season-card-title">第 <text class="season-card-number">{{seasonCurrent.number}}</text> 赛季</text>
+          <text class="season-card-live">进行中</text>
+        </view>
+        <view class="season-card-date"><view class="season-card-dot"></view><text>截至 {{seasonCurrent.ends}}</text></view>
       </view>
-      <view class="season-card-date"><view class="season-card-dot"></view><text>截至 {{seasonCurrent.ends}}</text></view>
     </view>
-    <button class="season-history-chip" bindtap="openSeasonHistory">历史 ›</button>
+    <button class="season-history-chip" bindtap="openSeasonHistory">历史赛季 ›</button>
   </view>
   <view wx:else class="season-card season-card-loading">
-    <image class="season-card-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
-    <view class="season-card-copy">
-      <text class="season-loading-title">本赛季</text>
-      <text class="season-loading-status" bindtap="loadSeason">{{seasonStatus || '正在读取赛季数据'}}</text>
+    <view class="season-card-main">
+      <image class="season-card-logo" src="/assets/season/season-logo.jpg" mode="aspectFill"></image>
+      <view class="season-card-copy">
+        <text class="season-loading-title">本赛季</text>
+        <text class="season-loading-status" bindtap="loadSeason">{{seasonStatus || '正在读取赛季数据'}}</text>
+      </view>
     </view>
   </view>
   <view wx:if="{{seasonCurrent && showSeasonRule}}" class="season-rule">

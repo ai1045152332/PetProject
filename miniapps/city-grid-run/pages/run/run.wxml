@@ -169,7 +169,6 @@
 
           <view wx:else class="pane profile-pane">
             <view class="profile-section profile-info-section" style="background:linear-gradient(135deg,{{myColorSoft}},#ffffff 72%);border-color:{{myColorBorder}}">
-              <view class="profile-ambient" style="background:{{myColorSoft}}"></view>
               <view class="profile-header">
                 <view class="profile-identity" aria-role="button" aria-label="编辑头像和昵称" bindtap="openAuthSheet">
                   <image wx:if="{{avatarUrl}}" class="profile-avatar" style="border-color:{{myColor}}" src="{{avatarUrl}}" mode="aspectFill"></image>
@@ -179,9 +178,11 @@
                     <view class="profile-color-meta"><view class="profile-color-dot" style="background:{{myColor}}"></view><text>{{myColorName}} · 我的领地色</text></view>
                   </view>
                 </view>
+              </view>
+              <view class="profile-footer">
+                <text class="profile-version">版本 {{appVersion}}</text>
                 <button wx:if="{{!testMode}}" class="profile-edit profile-edit-compact" bindtap="openAuthSheet" disabled="{{authorizing || tracking}}" aria-label="编辑资料">编辑</button>
               </view>
-              <text class="profile-version">版本 {{appVersion}}</text>
             </view>
             <view class="profile-section profile-share-section">
               <view class="profile-overview" style="border-color:{{myColorBorder}}" bindtap="openShareDetail">

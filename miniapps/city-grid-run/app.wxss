@@ -291,16 +291,18 @@ page {
 
 .season-card {
   display: flex;
-  align-items: center;
-  gap: 18rpx;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14rpx;
   margin-bottom: 14rpx;
-  padding: 20rpx 18rpx 20rpx 20rpx;
+  padding: 20rpx;
   border: 1rpx solid rgba(61, 130, 246, .14);
   border-radius: 28rpx;
   background: linear-gradient(115deg, #f8fbff 0%, #eef6ff 62%, #fff9e9 100%);
   box-shadow: 0 8rpx 24rpx rgba(39, 91, 157, .08);
   box-sizing: border-box;
 }
+.season-card-main { display: flex; align-items: center; gap: 18rpx; min-width: 0; }
 .season-card-logo {
   display: block;
   flex: 0 0 88rpx;
@@ -362,6 +364,7 @@ page {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
+  align-self: flex-end;
   height: 50rpx;
   margin: 0;
   padding: 0 15rpx;

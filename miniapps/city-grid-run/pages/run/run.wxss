@@ -472,25 +472,20 @@
   border-radius: 30rpx;
   box-shadow: 0 10rpx 28rpx rgba(15, 23, 42, .05);
 }
-.profile-ambient {
-  position: absolute;
-  top: -130rpx;
-  right: -70rpx;
-  z-index: 0;
-  width: 250rpx;
-  height: 250rpx;
-  border-radius: 50%;
-  opacity: .7;
-  pointer-events: none;
+.profile-header { position: relative; z-index: 1; display: block; }
+.profile-identity { width: 100%; min-width: 0; display: flex; align-items: center; gap: 18rpx; }
+.profile-copy { flex: 1; min-width: 0; }
+.profile-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18rpx;
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--ui-line);
 }
-.profile-header { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 18rpx; min-height: 76rpx; }
-.profile-identity { flex: 1; min-width: 0; display: flex; align-items: center; gap: 18rpx; }
-.profile-copy { flex: 1; min-width: 0; overflow: hidden; }
-.profile-header .profile-edit-compact {
-  position: relative;
-  z-index: 2;
+.profile-footer .profile-edit-compact {
   flex: 0 0 auto;
-  align-self: center;
   height: 52rpx;
   padding: 0 18rpx;
   border: 1rpx solid var(--ui-line);
@@ -506,8 +501,10 @@
 .profile-color-dot { flex: 0 0 13rpx; width: 13rpx; height: 13rpx; margin-right: 8rpx; border-radius: 50%; box-shadow: 0 0 0 3rpx rgba(255, 255, 255, .9); }
 .profile-version {
   position: relative;
+  flex: 1;
+  min-width: 0;
   display: block;
-  margin-top: 16rpx;
+  margin-top: 0;
   color: var(--ui-text);
   font-size: 24rpx;
   line-height: 1.4;

@@ -64,6 +64,7 @@ Page({
     viewLines: [],
     viewAvatars: [],
     tab: 'run',
+    appVersion: config.APP_BUILD_VERSION,
     rankTab: 'city',
     rankBoard: { podium: [], rows: [] },
     canLoadMoreFriends: false,
@@ -99,7 +100,7 @@ Page({
     } catch (error) {
       tutorialSeen = false;
     }
-    this.setData({ tutorialSeen });
+    this.setData({ tutorialSeen, appVersion: getAppVersion() });
     if (options && options.scene === 'challenge' && options.score) {
       const score = Number(options.score);
       if (Number.isInteger(score) && score > 0 && score < 1000000) {
@@ -1624,6 +1625,18 @@ Page({
     return { title: '抢地盘Pro', path: '/pages/run/run' };
   }
 });
+
+function getAppVersion() {
+  try {
+    const { miniProgram } = wx.getAccountInfoSync();
+    if (miniProgram && miniProgram.envVersion === 'release' && typeof miniProgram.version === 'string') {
+      return miniProgram.version.trim() || config.APP_BUILD_VERSION;
+    }
+  } catch (error) {
+    // 部分预览环境不支持此接口。
+  }
+  return config.APP_BUILD_VERSION;
+}
 
 // 微信真机/开发者工具提供原生 <map>；WorkBuddy 网页预览容器不提供，改用网格视图兜底
 function supportsNativeMap() {

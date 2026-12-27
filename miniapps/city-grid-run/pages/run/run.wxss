@@ -486,6 +486,16 @@
 }
 .profile-color-meta { display: flex; align-items: center; margin-top: 6rpx; color: var(--ui-text); font-size: 21rpx; line-height: 1.3; }
 .profile-color-dot { width: 13rpx; height: 13rpx; margin-right: 8rpx; border-radius: 50%; box-shadow: 0 0 0 3rpx rgba(255, 255, 255, .9); }
+.profile-version {
+  position: relative;
+  display: block;
+  margin-top: 16rpx;
+  color: var(--ui-text);
+  font-size: 24rpx;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 .profile-overview { position: relative; overflow: hidden; padding: 30rpx 28rpx 26rpx; border: 1rpx solid var(--ui-line); border-radius: 28rpx; background: #ffffff; box-shadow: 0 10rpx 28rpx rgba(15, 23, 42, .045); }
 .profile-overview-stripe { position: absolute; top: 0; right: 0; left: 0; height: 6rpx; }
 .profile-overview-label { display: block; color: var(--ui-text); font-size: 23rpx; line-height: 1.4; }

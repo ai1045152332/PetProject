@@ -97,6 +97,8 @@ bash docs/city-grid-run-release/scripts/check.sh
 
 **改完代码如何更新体验版**：代码不会自动同步。先 `git pull --ff-only` → 跑第 2 步校验 → 在分享面板点「更新」重新发布（或重新打开应用卡触发重新编译）→ 重新取二维码。
 
+发布体验版时更新 `utils/config.js` 的 `APP_BUILD_VERSION`。「我的」页面会显示该版本号，正式版优先显示微信提供的版本号。
+
 **更换绑定**：分享面板点「解绑」后重新绑定。
 
 ## 权限与受限排查

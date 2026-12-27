@@ -177,6 +177,7 @@
                 </view>
                 <button wx:if="{{!testMode}}" class="profile-edit profile-edit-compact" bindtap="openAuthSheet" disabled="{{authorizing || tracking}}" aria-label="编辑资料">编辑</button>
               </view>
+              <text class="profile-version">版本 {{appVersion}}</text>
             </view>
             <view class="profile-section profile-share-section">
               <view class="profile-overview" style="border-color:{{myColorBorder}}" bindtap="openShareDetail">

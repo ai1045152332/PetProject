@@ -1,1 +1,74 @@
-<web-view wx:if="{{webUrl}}" src="{{webUrl}}"></web-view>
+<view class="legal-page">
+  <view class="hero">
+    <text class="eyebrow">城格跑 · 用户数据</text>
+    <text class="hero-title">隐私与数据说明</text>
+    <text class="hero-desc">这份说明介绍城格跑会使用哪些数据、为什么使用，以及你可以如何管理这些数据。</text>
+  </view>
+
+  <view class="summary">
+    <view class="shield" aria-hidden="true"></view>
+    <view class="summary-copy">
+      <text class="summary-title">先说明重点</text>
+      <text class="summary-desc">位置只在你主动开始占地并授权后用于运动记录；其他玩家看不到你的完整实时轨迹。</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-head"><view class="icon blue">位</view><text class="card-title">位置信息</text></view>
+    <text class="lead">用于把真实移动转换为里程、配速和格子战绩。</text>
+    <view class="rows">
+      <view class="row"><text><text class="strong">何时获取：</text>只有你点击“开始占地”并授权位置权限后才会记录。</text></view>
+      <view class="row"><text><text class="strong">用于什么：</text>计算运动里程、用时、配速、停留占格，并判断所在城市和附近领地。</text></view>
+      <view class="row"><text><text class="strong">如何保存：</text>定位点用于即时计算；战绩保存里程、用时、新增格子和正式占格结果，临时上报记录会定期清理。</text></view>
+      <view class="row"><text><text class="strong">如何停止：</text>暂停或结束占地后停止本次记录，也可以在微信或系统设置中关闭位置权限。</text></view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-head"><view class="icon green">人</view><text class="card-title">头像、昵称与账号</text></view>
+    <view class="rows">
+      <view class="row"><text><text class="strong">头像和昵称：</text>由你主动选择，用于个人资料、排行榜及分享战绩。你可以随时修改昵称或头像。</text></view>
+      <view class="row"><text><text class="strong">内部账号标识：</text>微信登录会生成仅用于识别本小程序账号的内部标识，用于保存个人设置、战绩和好友关系。</text></view>
+      <view class="row"><text><text class="strong">格子头像：</text>默认关闭，需要在“我的 → 设置”主动打开后，其他玩家才会在地图上看到你的头像。</text></view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-head"><view class="icon orange">友</view><text class="card-title">好友关系与分享</text></view>
+    <view class="rows">
+      <view class="row"><text><text class="strong">好友关系：</text>通过你或对方主动发送、打开小程序邀请链接建立，不读取微信通讯录。</text></view>
+      <view class="row"><text><text class="strong">好友榜：</text>展示小程序好友的昵称、头像、颜色和占地排名。</text></view>
+      <view class="row"><text><text class="strong">分享内容：</text>分享战绩时会使用你的昵称、头像和占地统计；邀请链接只用于添加小程序好友。</text></view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-head"><view class="icon blue">图</view><text class="card-title">公开显示与运动数据</text></view>
+    <text class="lead">你可以看到其他玩家，其他玩家也能看到你的公开战绩。</text>
+    <view class="rows">
+      <view class="row"><text><text class="strong">地图与榜单：</text>会展示昵称、格子颜色、已占领格子的位置、领地面积、城市榜和赛季榜排名。</text></view>
+      <view class="row"><text><text class="strong">运动记录：</text>里程、用时、配速和新增格数用于结算页、个人统计、赛季排名与分享卡片。</text></view>
+      <view class="row"><text><text class="strong">实时位置：</text>完整实时轨迹不会作为公开资料展示给其他玩家。</text></view>
+    </view>
+  </view>
+
+  <view class="notice">
+    <text class="notice-title">关于公开领地</text>
+    <text>你占领的格子会按实际地理位置显示在地图上，因此其他玩家可以看到你的领地大致区域和边界。</text>
+  </view>
+
+  <view class="card">
+    <view class="card-head"><view class="icon green">控</view><text class="card-title">你可以如何控制</text></view>
+    <view class="control-grid">
+      <view class="control"><text class="control-title">修改资料</text><text class="control-desc">在“我的 → 编辑”修改头像和昵称</text></view>
+      <view class="control"><text class="control-title">隐藏格子头像</text><text class="control-desc">在“我的 → 设置”关闭头像展示</text></view>
+      <view class="control"><text class="control-title">停止定位</text><text class="control-desc">暂停或结束占地，或关闭微信位置权限</text></view>
+      <view class="control"><text class="control-title">管理模式</text><text class="control-desc">可随时在真实模式与测试模式间切换</text></view>
+    </view>
+  </view>
+
+  <view class="foot">
+    <text>数据仅用于提供城格跑的运动记录、领地玩法、排行榜和分享功能。微信登录、微信地图及腾讯位置服务会按其平台规则提供基础能力。</text>
+    <text class="foot-date">更新日期：2026 年 12 月 27 日</text>
+  </view>
+</view>

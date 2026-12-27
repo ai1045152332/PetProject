@@ -1,3 +1,114 @@
 page {
   background: #f2f2f7;
+  color: #1c1c1e;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
 }
+
+.tutorial-page {
+  padding: 40rpx 30rpx calc(72rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.hero { padding: 8rpx 10rpx 14rpx; }
+.eyebrow { display: block; color: #3d82f6; font-size: 24rpx; font-weight: 750; letter-spacing: 2rpx; }
+.hero-title { display: block; margin-top: 10rpx; font-size: 54rpx; line-height: 1.22; font-weight: 800; letter-spacing: -1rpx; }
+.hero-desc { display: block; margin-top: 18rpx; color: #686d77; font-size: 28rpx; line-height: 1.65; }
+.steps-nav { display: flex; gap: 10rpx; margin-top: 26rpx; overflow-x: auto; }
+.steps-nav text {
+  flex: 0 0 auto;
+  padding: 12rpx 20rpx;
+  border: 1rpx solid rgba(60, 60, 67, .13);
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, .78);
+  color: #525761;
+  font-size: 22rpx;
+  font-weight: 650;
+}
+
+.step {
+  margin-top: 26rpx;
+  padding: 34rpx 30rpx 32rpx;
+  border: 1rpx solid rgba(60, 60, 67, .13);
+  border-radius: 40rpx;
+  background: #ffffff;
+  box-shadow: 0 12rpx 38rpx rgba(15, 23, 42, .045);
+}
+.step-head { display: flex; align-items: center; margin-bottom: 10rpx; }
+.step-no {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 76rpx;
+  width: 76rpx;
+  height: 76rpx;
+  margin-right: 20rpx;
+  border-radius: 24rpx;
+  font-size: 28rpx;
+  font-weight: 800;
+}
+.step-no.blue { background: #edf4ff; color: #3d82f6; }
+.step-no.green { background: #e8f5ed; color: #2f8a5c; }
+.step-no.orange { background: #fff3e6; color: #e27a24; }
+.step-title { flex: 1; min-width: 0; font-size: 34rpx; line-height: 1.35; font-weight: 760; }
+.desc { display: block; margin-bottom: 22rpx; color: #686d77; font-size: 27rpx; line-height: 1.6; }
+
+.illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 30rpx;
+  background: #edf2f6;
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, .07);
+}
+.result-illustration { background: #111d30; }
+.ranking-illustration { background: #f2f2f7; }
+
+.points { margin-top: 20rpx; }
+.point {
+  position: relative;
+  padding: 18rpx 0 18rpx 30rpx;
+  border-top: 1rpx solid rgba(60, 60, 67, .13);
+  color: #41454d;
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+.point::before {
+  content: '';
+  position: absolute;
+  top: 34rpx;
+  left: 4rpx;
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #3d82f6;
+}
+.strong { color: #1c1c1e; font-weight: 700; }
+
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16rpx; margin-top: 20rpx; }
+.rule { padding: 22rpx; border-radius: 28rpx; background: #f2f2f7; }
+.rule-title { display: block; font-size: 29rpx; font-weight: 750; }
+.rule-desc { display: block; margin-top: 4rpx; color: #686d77; font-size: 22rpx; line-height: 1.45; }
+
+.tip {
+  margin-top: 26rpx;
+  padding: 30rpx;
+  border: 1rpx solid #f0dfb8;
+  border-radius: 36rpx;
+  background: #fff9ed;
+  color: #6d5324;
+  font-size: 26rpx;
+  line-height: 1.65;
+}
+.tip-title { display: block; margin-bottom: 12rpx; color: #5e4314; font-size: 30rpx; font-weight: 750; }
+.tip-row { position: relative; padding-left: 26rpx; }
+.tip-row + .tip-row { margin-top: 10rpx; }
+.tip-row::before { content: '·'; position: absolute; left: 4rpx; font-weight: 800; }
+
+.foot {
+  padding: 40rpx 12rpx 0;
+  color: #8a8f98;
+  font-size: 22rpx;
+  line-height: 1.7;
+  text-align: center;
+}
+.foot-line { display: block; margin-top: 4rpx; }

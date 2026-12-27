@@ -1,5 +1,5 @@
-// 北京全域 100m×100m 网格（GCJ-02）
-// 格号按坐标实时计算，不预生成 164 万格；数据库只存被占领的格。
+// 北京全域约 10,000m² 逻辑格（GCJ-02）
+// 格号按坐标实时计算，地图使用等面积六边形呈现。
 
 const cities = require('./cities.js');
 
@@ -10,6 +10,9 @@ const ORIGIN = { lat: 39.9042, lng: 116.4074 }; // 北京沿用历史原点，�
 const M_PER_DEG_LAT = 111320;
 const CELL_METERS = 100;
 const CELL_AREA_M2 = CELL_METERS * CELL_METERS;
+const HEX_RADIUS_M = Math.sqrt(2 * CELL_AREA_M2 / (3 * Math.sqrt(3)));
+const HEX_WIDTH_M = Math.sqrt(3) * HEX_RADIUS_M;
+const HEX_ROW_STEP_M = 1.5 * HEX_RADIUS_M;
 let M_PER_DEG_LNG = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
 let LAT_STEP = CELL_METERS / M_PER_DEG_LAT;
 let LNG_STEP = CELL_METERS / M_PER_DEG_LNG;
@@ -59,10 +62,31 @@ function areaToCells(areaM2) {
 }
 
 function cellOf(lat, lng) {
+  const eastM = (lng - ORIGIN.lng) * M_PER_DEG_LNG;
+  const southM = (ORIGIN.lat - lat) * M_PER_DEG_LAT - HEX_RADIUS_M;
+  const axialRow = southM / HEX_ROW_STEP_M;
+  const axialCol = eastM / HEX_WIDTH_M - axialRow / 2;
+  const rounded = roundHexAxial(axialCol, axialRow);
   return {
-    row: Math.floor((ORIGIN.lat - lat) / LAT_STEP),
-    col: Math.floor((lng - ORIGIN.lng) / LNG_STEP)
+    row: rounded.row,
+    col: rounded.col + Math.floor(rounded.row / 2)
   };
+}
+
+function roundHexAxial(col, row) {
+  let cubeX = col;
+  let cubeZ = row;
+  let cubeY = -cubeX - cubeZ;
+  let roundedX = Math.floor(cubeX + 0.5);
+  let roundedY = Math.floor(cubeY + 0.5);
+  let roundedZ = Math.floor(cubeZ + 0.5);
+  const dx = Math.abs(roundedX - cubeX);
+  const dy = Math.abs(roundedY - cubeY);
+  const dz = Math.abs(roundedZ - cubeZ);
+  if (dx > dy && dx > dz) roundedX = -roundedY - roundedZ;
+  else if (dy > dz) roundedY = -roundedX - roundedZ;
+  else roundedZ = -roundedX - roundedY;
+  return { row: roundedZ, col: roundedX };
 }
 
 function cellKey(row, col) {
@@ -75,18 +99,38 @@ function parseKey(key) {
 }
 
 function cellCenter(row, col) {
+  const eastM = (col + (Math.abs(row) % 2 ? 0.5 : 0)) * HEX_WIDTH_M;
+  const southM = row * HEX_ROW_STEP_M + HEX_RADIUS_M;
   return {
-    latitude: ORIGIN.lat - (row + 0.5) * LAT_STEP,
-    longitude: ORIGIN.lng + (col + 0.5) * LNG_STEP
+    latitude: ORIGIN.lat - southM / M_PER_DEG_LAT,
+    longitude: ORIGIN.lng + eastM / M_PER_DEG_LNG
   };
 }
 
 function rowLatitude(row) { return ORIGIN.lat - row * LAT_STEP; }
 function colLongitude(col) { return ORIGIN.lng + col * LNG_STEP; }
 
-// 顺时针四角，供 <map> polygons / 合并大多边形使用
+// 顺时针六个顶点，供 <map> polygons 和前端网格视图使用。
 function cellPoints(row, col) {
-  return rectPoints(row, col, col);
+  return hexPoints(row, col);
+}
+
+function hexPoints(row, col) {
+  const center = cellCenter(row, col);
+  const halfWidth = HEX_WIDTH_M / 2;
+  const halfRadius = HEX_RADIUS_M / 2;
+  const offsets = [
+    [0, HEX_RADIUS_M],
+    [halfWidth, halfRadius],
+    [halfWidth, -halfRadius],
+    [0, -HEX_RADIUS_M],
+    [-halfWidth, -halfRadius],
+    [-halfWidth, halfRadius]
+  ];
+  return offsets.map(([eastM, northM]) => ({
+    latitude: center.latitude + northM / M_PER_DEG_LAT,
+    longitude: center.longitude + eastM / M_PER_DEG_LNG
+  }));
 }
 
 function rectPoints(row, colStart, colEnd, rowEnd = row) {
@@ -133,104 +177,102 @@ function visibleRange(center, scale) {
   };
 }
 
-// 填色矩形不描边，边界由网格邻接关系单独绘制。
+// 每个逻辑格绘制为一个等面积正六边形。填充同色描边，避免相邻半透明格出现细缝。
 function buildPolygons(cells, center, scale, colorMap) {
   const range = visibleRange(center, scale);
-  const rows = {};
+  const items = [];
   Object.keys(cells).forEach(key => {
     const rc = parseKey(key);
     if (rc.city !== CITY) return;
     if (rc.row < range.rowMin || rc.row > range.rowMax || rc.col < range.colMin || rc.col > range.colMax) return;
     const owner = cells[key];
     if (!colorMap[owner]) return;
-    if (!rows[rc.row]) rows[rc.row] = [];
-    rows[rc.row].push({ col: rc.col, owner });
+    items.push({ row: rc.row, col: rc.col, owner });
   });
-  const rectangles = [];
-  let previous = new Map();
-  for (let row = range.rowMin; row <= range.rowMax; row++) {
-    const current = new Map();
-    if (!rows[row]) {
-      previous = current;
-      continue;
-    }
-    const list = rows[row].sort((a, b) => a.col - b.col);
-    let start = 0;
-    while (start < list.length) {
-      let end = start;
-      while (end + 1 < list.length && list[end + 1].col === list[end].col + 1 && list[end + 1].owner === list[start].owner) {
-        end++;
-      }
-      const { col: colStart, owner } = list[start];
-      const colEnd = list[end].col;
-      const key = colStart + ':' + colEnd + ':' + owner;
-      let rectangle = previous.get(key);
-      if (rectangle) rectangle.rowEnd = row;
-      else {
-        rectangle = { rowStart: row, rowEnd: row, colStart, colEnd, owner };
-        rectangles.push(rectangle);
-      }
-      current.set(key, rectangle);
-      start = end + 1;
-    }
-    previous = current;
-  }
-  const polygons = rectangles.map(rectangle => ({
-    points: rectPoints(rectangle.rowStart, rectangle.colStart, rectangle.colEnd, rectangle.rowEnd),
-    fillColor: colorMap[rectangle.owner].fill,
-    strokeColor: '#00000000',
-    strokeWidth: 0
+  items.sort((a, b) => a.row - b.row || a.col - b.col);
+  const hexCells = items.map(item => ({
+    row: item.row,
+    col: item.col,
+    points: hexPoints(item.row, item.col),
+    fillColor: colorMap[item.owner].fill,
+    owner: item.owner
   }));
-  return { polygons, range };
+  const polygons = hexCells.map(cell => ({
+    points: cell.points,
+    fillColor: cell.fillColor,
+    strokeColor: cell.fillColor,
+    strokeWidth: 1
+  }));
+  return { polygons, hexCells, range };
 }
 
-// 每条共边只检查一次。空格线和地盘轮廓互不重叠。
+// 仅外轮廓加粗：自己的外轮廓为实线，其他玩家为虚线；同色内部格使用细线。
 function buildGridLines(cells, range, scale, colorMap) {
   const lines = [];
-  const emptyLine = scale >= 16 ? '#64748B24' : '';
-  const sharedBorder = '#475569A6';
-  const ownerAt = (row, col) => {
-    const owner = cells[cellKey(row, col)];
-    return Object.prototype.hasOwnProperty.call(colorMap, owner) ? owner : undefined;
-  };
-  const edgeColor = (a, b) => {
-    if (a === b) return a === undefined ? emptyLine : '';
-    if (a !== undefined && b !== undefined) return sharedBorder;
-    return colorMap[a === undefined ? b : a].stroke;
-  };
-  function addLine(row1, col1, row2, col2, color) {
-    lines.push({
-      points: [
-        { latitude: rowLatitude(row1), longitude: colLongitude(col1) },
-        { latitude: rowLatitude(row2), longitude: colLongitude(col2) }
-      ],
-      color,
-      width: color === emptyLine ? 1 : 2
+  const seenEdges = new Set();
+  const visible = [];
+  Object.keys(cells).forEach(key => {
+    const rc = parseKey(key);
+    if (rc.city !== CITY) return;
+    if (rc.row < range.rowMin || rc.row > range.rowMax || rc.col < range.colMin || rc.col > range.colMax) return;
+    const owner = cells[key];
+    if (!colorMap[owner]) return;
+    visible.push({ row: rc.row, col: rc.col, owner });
+  });
+  visible.sort((a, b) => a.row - b.row || a.col - b.col);
+  visible.forEach(cell => {
+    const points = hexPoints(cell.row, cell.col);
+    hexNeighbors(cell.row, cell.col).forEach((neighbor, edge) => {
+      const currentKey = cell.row + ':' + cell.col;
+      const adjacentKey = neighbor.row + ':' + neighbor.col;
+      const edgeKey = currentKey < adjacentKey
+        ? currentKey + '|' + adjacentKey
+        : adjacentKey + '|' + currentKey;
+      if (seenEdges.has(edgeKey)) return;
+      seenEdges.add(edgeKey);
+      const neighborOwner = cells[cellKey(neighbor.row, neighbor.col)];
+      const sameOwner = neighborOwner === cell.owner;
+      const hasMine = cell.owner === 'me' || neighborOwner === 'me';
+      const hasCurrent = cell.owner === 'current' || neighborOwner === 'current';
+      let color, width, dottedLine;
+      if (sameOwner) {
+        if (scale < 16) return;
+        color = colorMap[cell.owner].stroke.slice(0, 7) + '38';
+        width = 1;
+        dottedLine = false;
+      } else if (hasMine) {
+        color = colorMap.me.stroke;
+        width = 4;
+        dottedLine = false;
+      } else if (hasCurrent) {
+        color = colorMap.current.stroke;
+        width = 2;
+        dottedLine = false;
+      } else {
+        color = colorMap[cell.owner].stroke;
+        width = 3;
+        dottedLine = true;
+      }
+      lines.push({
+        points: [points[edge], points[(edge + 1) % points.length]],
+        color,
+        width,
+        dottedLine,
+        zIndex: hasMine ? 3 : 2
+      });
     });
-  }
-  for (let r = range.rowMin; r <= range.rowMax + 1; r++) {
-    let start = range.colMin;
-    let color = '';
-    for (let c = range.colMin; c <= range.colMax + 1; c++) {
-      const next = c > range.colMax ? '' : edgeColor(ownerAt(r - 1, c), ownerAt(r, c));
-      if (next === color) continue;
-      if (color) addLine(r, start, r, c, color);
-      start = c;
-      color = next;
-    }
-  }
-  for (let c = range.colMin; c <= range.colMax + 1; c++) {
-    let start = range.rowMin;
-    let color = '';
-    for (let r = range.rowMin; r <= range.rowMax + 1; r++) {
-      const next = r > range.rowMax ? '' : edgeColor(ownerAt(r, c - 1), ownerAt(r, c));
-      if (next === color) continue;
-      if (color) addLine(start, c, r, c, color);
-      start = r;
-      color = next;
-    }
-  }
+  });
   return lines;
+}
+
+function hexNeighbors(row, col) {
+  const offsets = Math.abs(row) % 2 === 1
+    ? [[-1, 1], [0, 1], [1, 1], [1, 0], [0, -1], [-1, 0]]
+    : [[-1, 0], [0, 1], [1, 0], [1, -1], [0, -1], [-1, -1]];
+  return offsets.map(([rowDelta, colDelta]) => ({
+    row: row + rowDelta,
+    col: col + colDelta
+  }));
 }
 
 // 同一玩家共边的格子形成一个连片地盘，返回每个连片的中心点。
@@ -239,25 +281,29 @@ function buildTerritoryCenters(cells, owner) {
     Object.keys(cells).filter(key => cells[key] === owner && parseKey(key).city === CITY)
   );
   const centers = [];
-  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   while (remaining.size) {
     const start = remaining.values().next().value;
     remaining.delete(start);
     const queue = [start];
-    let rowSum = 0;
-    let colSum = 0;
+    let latitudeSum = 0;
+    let longitudeSum = 0;
     for (let index = 0; index < queue.length; index++) {
       const current = parseKey(queue[index]);
-      rowSum += current.row + 0.5;
-      colSum += current.col + 0.5;
+      const center = cellCenter(current.row, current.col);
+      latitudeSum += center.latitude;
+      longitudeSum += center.longitude;
+      const oddRow = Math.abs(current.row) % 2 === 1;
+      const directions = oddRow
+        ? [[0, 1], [0, -1], [1, 0], [1, 1], [-1, 0], [-1, 1]]
+        : [[0, 1], [0, -1], [1, 0], [1, -1], [-1, 0], [-1, -1]];
       for (const [rowDelta, colDelta] of directions) {
         const neighbor = cellKey(current.row + rowDelta, current.col + colDelta);
         if (remaining.delete(neighbor)) queue.push(neighbor);
       }
     }
     centers.push({
-      latitude: ORIGIN.lat - rowSum / queue.length * LAT_STEP,
-      longitude: ORIGIN.lng + colSum / queue.length * LNG_STEP,
+      latitude: latitudeSum / queue.length,
+      longitude: longitudeSum / queue.length,
       cells: queue.length
     });
   }
@@ -267,7 +313,7 @@ function buildTerritoryCenters(cells, owner) {
 Object.assign(api, {
   CITY, cityName, ORIGIN, CELL_METERS, CELL_AREA_M2, M_PER_DEG_LAT, M_PER_DEG_LNG, LAT_STEP, LNG_STEP,
   formatArea, areaToCells,
-  cellOf, cellKey, parseKey, cellCenter, cellPoints, rectPoints,
+  cellOf, cellKey, parseKey, cellCenter, cellPoints, hexPoints, hexNeighbors, rectPoints,
   distanceMeters, inCity, useCity, getCity, visibleRange, buildPolygons, buildGridLines, buildTerritoryCenters
 });
 

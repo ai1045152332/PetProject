@@ -67,8 +67,8 @@ func TestCityGridSettleRunDwell(t *testing.T) {
 			paused, point(18, 32, &accurate), point(23, 39, &accurate), point(28, 46, &accurate),
 		}, 0},
 		{"left_and_returned", []model.CityGridPoint{
-			point(0, 85, &accurate), point(5, 95, &accurate), point(10, 105, &accurate),
-			point(15, 95, &accurate), point(20, 85, &accurate), point(25, 75, &accurate),
+			point(0, 45, &accurate), point(5, 55, &accurate), point(10, 65, &accurate),
+			point(15, 55, &accurate), point(20, 45, &accurate), point(25, 35, &accurate),
 		}, 0},
 		{"legacy_does_not_claim", []model.CityGridPoint{
 			point(0, 10, nil), point(5, 20, nil), point(10, 30, nil),

@@ -26,9 +26,10 @@ Page({
     polygons: [],
     polylines: [],
     distance: 0,
-    gainAreaDisplay: grid.formatArea(0),
-    myAreaDisplay: null,
-    pace: '--',
+    distanceKmText: '0.00',
+    elapsedText: '00:00',
+    myAreaText: '—',
+    myCells: 0,
     nearbyRate: 0,
     cityName: '北京市',
     cityIndex: 0,
@@ -38,8 +39,8 @@ Page({
     outsideCity: false,
     testMode: false,
     positionKnown: false,
-    canFinish: false,
     tracking: false,
+    paused: false,
     runBtnText: '开始占地',
     statusText: '准备出发',
     showClaimProgress: false,
@@ -160,7 +161,7 @@ Page({
     const profile = store.getProfile(testMode);
     const needLogin = !testMode && !api.hasAuth();
     this.setData({
-      testMode, positionKnown: !testMode && !!this.runPosition, canFinish: false, tracking: false,
+      testMode, positionKnown: !testMode && !!this.runPosition, tracking: false,
       cityName: selectedCity.name, cityIndex: cities.cityIndex(selectedCity.code),
       cityPickerRange: cityPicker.range, cityPickerValue: cityPicker.value,
       currentInCity: savedInCity, outsideCity,
@@ -173,8 +174,9 @@ Page({
       avatarUrl: account.avatarUrl || '', nickname: account.nickname || '',
       showAvatarOnGrid: profile.showAvatarOnGrid === true,
       showColorPicker: false, colorChoices: colors.colorChoices(),
-      mapMarkers: [], viewAvatars: [],
-      distance: 0, pace: '--',
+      mapMarkers: [], viewCells: [], viewLines: [], viewAvatars: [],
+      distance: 0, distanceKmText: '0.00', elapsedText: '00:00',
+      paused: false,
       runBtnText: outsideCity ? '当前城市不可占地' : '开始占地',
       statusText: needLogin ? '正在登录微信' : (outsideCity ? '当前位置不在' + selectedCity.name + '，可查看榜单' : '准备出发')
     });
@@ -357,7 +359,7 @@ Page({
       if (!this.runPoints.length) this.runPosition = inside ? pos : null;
       if (notify && inside) this.scale = Math.max(clampMapScale(this.scale), LOCATE_MAP_SCALE);
       const mapCenter = this.center;
-      const updateMainStatus = !this.running && !this.summary && !this.pendingRun;
+      const updateMainStatus = !this.running && !this.data.paused && !this.summary && !this.pendingRun;
       this.setData({
         positionKnown: inside,
         currentInCity: inside,
@@ -398,9 +400,7 @@ Page({
     if (this.running) {
       this.reportClaimedCells();
       if (!this.backgroundTracking) {
-        this.wasRunning = true;
-        this.stopRun();
-        this.setData({ tracking: false, statusText: '已暂停' });
+        this.pauseRun();
       }
     }
   },
@@ -411,7 +411,9 @@ Page({
       this.initRun(this.data.testMode, false);
       return;
     }
-    if (this.wasRunning && !this.summary && !this.running) this.startRun();
+    if (this.wasRunning && !this.summary && !this.running && !this.data.paused) {
+      this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '运动已暂停' });
+    }
     if (!this.data.testMode) {
       this.loadNearbyCells();
       if (!this.data.needLogin) {
@@ -701,15 +703,28 @@ Page({
     this.scale = clampMapScale(this.scale);
     const profile = store.getProfile(this.data.testMode);
     const cells = this.data.testMode ? this.cells : Object.assign({}, this.serverCells, this.cells);
+    const position = this.runPosition || (this.data.testMode ? loc.MOCK_START : null);
     const serverPlayers = Object.values(this.serverPlayers || {});
     const rivals = this.data.testMode ? mock.RIVALS : serverPlayers.map(player => ({
       id: player.id, color: player.color
     }));
     const colorMap = colors.buildColorMap(profile.colorIndex || 0, rivals);
-    const built = grid.buildPolygons(cells, this.center, this.scale, colorMap);
-    const polylines = grid.buildGridLines(cells, built.range, this.scale, colorMap);
-    const position = this.runPosition || (this.data.testMode ? loc.MOCK_START : null);
+    const renderCells = Object.assign({}, cells);
+    if (position && (this.data.testMode || grid.inCity(position))) {
+      const current = grid.cellOf(position.latitude, position.longitude);
+      const currentKey = grid.cellKey(current.row, current.col);
+      if (!renderCells[currentKey]) {
+        renderCells[currentKey] = 'current';
+        colorMap.current = {
+          fill: colors.withAlpha(this.myColor, 0x14),
+          stroke: colors.withAlpha(this.myColor, 0x99)
+        };
+      }
+    }
+    const built = grid.buildPolygons(renderCells, this.center, this.scale, colorMap);
+    const polylines = grid.buildGridLines(renderCells, built.range, this.scale, colorMap);
     const myArea = this.data.testMode ? store.countCells(cells, 'me') * grid.CELL_AREA_M2 : this.confirmedArea();
+    const myAreaDisplay = myArea === null ? null : grid.formatArea(myArea);
     const avatarUrl = this.data.avatarUrl;
     const territoryCenters = [];
     if (this.data.showAvatarOnGrid && avatarUrl) {
@@ -756,15 +771,15 @@ Page({
       polygons: built.polygons,
       polylines,
       mapMarkers,
-      myAreaDisplay: myArea === null ? null : grid.formatArea(myArea),
-      gainAreaDisplay: grid.formatArea(this.newCells * grid.CELL_AREA_M2),
+      myAreaText: myAreaDisplay ? myAreaDisplay.text : '—',
+      myCells: myArea === null ? 0 : grid.areaToCells(myArea),
       nearbyRate: position && (this.data.testMode || grid.inCity(position)) ? calcNearbyRate(cells, position) : null
     }, afterRender);
     if (this.data.testMode) {
       this.setShareArea(myArea);
       this.refreshRanks();
     }
-    if (!this.data.showNativeMap) this.buildViewCells(built.polygons, polylines, territoryCenters);
+    if (!this.data.showNativeMap) this.buildViewCells(built.hexCells, polylines, territoryCenters);
   },
   confirmedArea() {
     if (this.shareArea != null) return this.shareArea;
@@ -779,29 +794,36 @@ Page({
       y: (this.center.latitude - point.latitude) * grid.M_PER_DEG_LAT * vwPerMeter
     });
     const viewCells = polygons.map((p, i) => {
-      const tl = project(p.points[0]);
-      const br = project(p.points[2]);
+      const points = p.points.map(project);
+      const xs = points.map(point => point.x);
+      const ys = points.map(point => point.y);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
       return {
         key: i,
-        left: calcCenter(tl.x),
-        top: calcCenter(tl.y),
-        width: (br.x - tl.x).toFixed(6) + 'vw',
-        height: (br.y - tl.y).toFixed(6) + 'vw',
+        left: calcCenter((minX + maxX) / 2),
+        top: calcCenter((minY + maxY) / 2),
+        width: (maxX - minX).toFixed(6) + 'vw',
+        height: (maxY - minY).toFixed(6) + 'vw',
         bg: hexToRgba(p.fillColor)
       };
     });
-    const viewLines = lines.map((line, key) => {
+    const viewLines = (lines || []).map((line, key) => {
       const [start, end] = line.points.map(project);
-      const horizontal = start.y === end.y;
-      const thickness = line.width * 0.75 + 'px';
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
       return {
         key,
-        left: calcCenter(start.x),
-        top: calcCenter(start.y),
-        width: horizontal ? (end.x - start.x).toFixed(6) + 'vw' : thickness,
-        height: horizontal ? thickness : (end.y - start.y).toFixed(6) + 'vw',
-        offset: horizontal ? 'translateY(-50%)' : 'translateX(-50%)',
-        bg: hexToRgba(line.color)
+        left: calcCenter((start.x + end.x) / 2),
+        top: calcCenter((start.y + end.y) / 2),
+        width: Math.hypot(dx, dy).toFixed(6) + 'vw',
+        color: hexToRgba(line.color),
+        lineWidth: line.width,
+        dotted: line.dottedLine,
+        transform: 'translate(-50%, -50%) rotate(' + angle.toFixed(3) + 'deg)'
       };
     });
     const viewAvatars = (territoryCenters || []).map((center, index) => {
@@ -819,8 +841,51 @@ Page({
   toggleRun() {
     if (this.requireLogin()) return;
     if (this.uploading || this.openingResult) return;
-    if (this.summary || this.pendingRun || this.running) this.endRun();
-    else this.startRun();
+    if (this.running) {
+      this.pauseRun();
+      return;
+    }
+    if (this.summary || this.pendingRun) {
+      this.endRun();
+      return;
+    }
+    this.startRun();
+  },
+  pauseRun() {
+    if (!this.running) return;
+    this.reportClaimedCells();
+    this.wasRunning = true;
+    this.stopRun();
+    this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '运动已暂停' });
+  },
+  discardCurrentRun() {
+    if (this.uploading || this.authorizing) return;
+    if (this.pendingRun) {
+      this.discardPendingRun();
+      return;
+    }
+    if (!this.running && !this.data.paused) return;
+    wx.showModal({
+      title: '丢弃本次记录？',
+      content: '本次轨迹和未上传记录会被清除，已经同步到服务器的格子不会撤销。',
+      confirmText: '丢弃',
+      confirmColor: '#3D82F6',
+      success: ({ confirm }) => {
+        if (!confirm) return;
+        this.wasRunning = false;
+        this.stopRun();
+        this.resetCellReporter();
+        this.runPoints = [];
+        this.distance = 0;
+        this.elapsed = 0;
+        this.movingElapsed = 0;
+        this.newCells = 0;
+        this.stolenCells = 0;
+        this.completedDwell = false;
+        this.runClaimedKeys = {};
+        this.initRun(this.data.testMode, false);
+      }
+    });
   },
   requireLogin() {
     if (!this.data.needLogin) return false;
@@ -1018,8 +1083,9 @@ Page({
     this.wasRunning = true;
     if (!this.data.testMode) this.startCellReporter();
     this.setData({
+      paused: false,
       tracking: true,
-      runBtnText: '结算',
+      runBtnText: '暂停',
       statusText: this.data.testMode ? '模拟定位采点中' : '等待微信定位'
     });
     // 已有当前位置时先占下脚下这格，不等首个定位回调
@@ -1030,7 +1096,7 @@ Page({
     const stopTracking = loc.startTracking((pt, simulatedSeconds) => this.onPoint(pt, simulatedSeconds), err => {
       this.stopRun();
       this.wasRunning = false;
-      this.setData({ tracking: false, runBtnText: this.data.canFinish ? '继续占地' : '开始占地', statusText: '定位失败' });
+      this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '定位失败' });
       toast('无法定位，请检查定位权限后重试');
       console.error('location error', err);
     }, this.mockRoute, background => {
@@ -1066,7 +1132,7 @@ Page({
       if (!grid.inCity(pt)) {
         this.stopRun();
         this.wasRunning = false;
-        this.setData({ tracking: false, runBtnText: '开始占地', statusText: '当前位置不在所选城市服务范围' });
+        this.setData({ tracking: false, paused: false, runBtnText: '开始占地', statusText: '当前位置不在所选城市服务范围' });
         toast('当前位置不在所选城市服务范围');
         return;
       }
@@ -1119,10 +1185,10 @@ Page({
     this.center = this.runPosition;
     this.setData({
       positionKnown: true,
-      canFinish: this.distance >= 1 || this.completedDwell,
       statusText,
       distance: Math.round(this.distance),
-      pace: this.distance > 5 && this.movingElapsed > 0 ? formatPace(this.movingElapsed / (this.distance / 1000)) : '--'
+      distanceKmText: formatDistanceKm(this.distance),
+      elapsedText: formatElapsedTime(this.elapsed)
     });
     this.buildRender();
     if (!testMode) {
@@ -1292,6 +1358,7 @@ Page({
     }
     this.wasRunning = false;
     this.stopRun();
+    this.setData({ paused: false });
     if (this.data.testMode) {
       this.saveTestRun();
       this.openResult();
@@ -1302,7 +1369,11 @@ Page({
       this.elapsed = 0;
       this.movingElapsed = 0;
       this.resetCellReporter();
-      this.setData({ tracking: false, canFinish: false, runBtnText: '开始占地', statusText: '同一格停留满 20 秒或移动满 30 米即可点亮' });
+      this.setData({
+        tracking: false, paused: false, runBtnText: '开始占地',
+        distanceKmText: '0.00', elapsedText: '00:00',
+        statusText: '同一格停留满 20 秒或移动满 30 米即可点亮'
+      });
       return;
     }
     this.uploadRun();
@@ -1320,7 +1391,7 @@ Page({
     const pending = this.pendingRun;
     const version = this.modeVersion;
     this.uploading = true;
-    this.setData({ tracking: false, canFinish: false, runBtnText: '正在上传', statusText: '正在同步占地战绩', canDiscardRun: false });
+    this.setData({ tracking: false, paused: false, runBtnText: '正在上传', statusText: '正在同步占地战绩', canDiscardRun: false });
     try {
       store.savePendingRun(pending);
       if (this.activeRunId === pending.run.runId) await this.flushClaimedCells();
@@ -1415,7 +1486,7 @@ Page({
       snapshotCells: this.buildRunTerritorySnapshot()
     };
     this.summary = summary;
-    this.setData({ tracking: false, canFinish: false, statusText: '已结算', runBtnText: '查看结果' });
+    this.setData({ tracking: false, paused: false, statusText: '已结算', runBtnText: '查看结果' });
     const profile = store.getProfile(true);
     store.saveProfile({
       bestCells: Math.max(profile.bestCells || 0, totalCells),
@@ -1486,11 +1557,16 @@ function clampMapScale(scale) {
   if (!Number.isFinite(value)) return 16;
   return Math.max(MIN_MAP_SCALE, Math.min(20, value));
 }
-function formatPace(secondsPerKm) {
-  const totalSeconds = Math.round(secondsPerKm);
-  const m = Math.floor(totalSeconds / 60);
-  const s = totalSeconds % 60;
-  return m + "'" + (s < 10 ? '0' : '') + s + '"';
+function formatDistanceKm(distanceMeters) {
+  return (Math.max(0, Number(distanceMeters) || 0) / 1000).toFixed(2);
+}
+function formatElapsedTime(elapsedSeconds) {
+  const total = Math.max(0, Math.floor(Number(elapsedSeconds) || 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const two = value => String(value).padStart(2, '0');
+  return hours > 0 ? hours + ':' + two(minutes) + ':' + two(seconds) : two(minutes) + ':' + two(seconds);
 }
 function calcNearbyRate(cells, center) {
   const c = grid.cellOf(center.latitude, center.longitude);

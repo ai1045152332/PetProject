@@ -380,12 +380,40 @@ func cityGridCellOf(lat, lng float64) model.CityGridCoordinate {
 
 func cityGridCellOfCity(city string, lat, lng float64) model.CityGridCoordinate {
 	originLat, originLng, referenceLat := cityGridGridParams(city)
-	latStep := 100 / cityGridMetersDeg
-	lngStep := 100 / (cityGridMetersDeg * math.Cos(referenceLat*math.Pi/180))
+	hexRadius := math.Sqrt(2 * float64(model.CityGridCellArea) / (3 * math.Sqrt(3)))
+	hexWidth := math.Sqrt(3) * hexRadius
+	rowStep := 1.5 * hexRadius
+	metersPerDegreeLng := cityGridMetersDeg * math.Cos(referenceLat*math.Pi/180)
+	eastM := (lng - originLng) * metersPerDegreeLng
+	southM := (originLat-lat)*cityGridMetersDeg - hexRadius
+	axialRow := southM / rowStep
+	axialCol := eastM/hexWidth - axialRow/2
+	roundedCol, roundedRow := roundCityGridHexAxial(axialCol, axialRow)
 	return model.CityGridCoordinate{
-		Row: int(math.Floor((originLat - lat) / latStep)),
-		Col: int(math.Floor((lng - originLng) / lngStep)),
+		Row: int(roundedRow),
+		Col: int(roundedCol + math.Floor(roundedRow/2)),
 	}
+}
+
+// roundCityGridHexAxial uses cube rounding so frontend and backend agree on cell boundaries.
+func roundCityGridHexAxial(col, row float64) (roundedCol, roundedRow float64) {
+	cubeX := col
+	cubeZ := row
+	cubeY := -cubeX - cubeZ
+	roundedX := math.Floor(cubeX + 0.5)
+	roundedY := math.Floor(cubeY + 0.5)
+	roundedZ := math.Floor(cubeZ + 0.5)
+	dx := math.Abs(roundedX - cubeX)
+	dy := math.Abs(roundedY - cubeY)
+	dz := math.Abs(roundedZ - cubeZ)
+	if dx > dy && dx > dz {
+		roundedX = -roundedY - roundedZ
+	} else if dy > dz {
+		roundedY = -roundedX - roundedZ
+	} else {
+		roundedZ = -roundedX - roundedY
+	}
+	return roundedX, roundedZ
 }
 
 func cityGridDistance(a, b model.CityGridPoint) float64 {

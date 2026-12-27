@@ -13,6 +13,53 @@ import (
 	"petserver/internal/storage"
 )
 
+func TestCityGridHexCellsContainTheirCoordinates(t *testing.T) {
+	radius := math.Sqrt(2 * float64(model.CityGridCellArea) / (3 * math.Sqrt(3)))
+	width := math.Sqrt(3) * radius
+	offsets := [][2]float64{
+		{0, radius * 0.9},
+		{width / 2 * 0.9, radius / 2 * 0.9},
+		{width / 2 * 0.9, -radius / 2 * 0.9},
+		{0, -radius * 0.9},
+		{-width / 2 * 0.9, -radius / 2 * 0.9},
+		{-width / 2 * 0.9, radius / 2 * 0.9},
+	}
+	_, _, referenceLatitude := cityGridGridParams(model.CityGridBeijing)
+	metersPerDegreeLng := cityGridMetersDeg * math.Cos(referenceLatitude*math.Pi/180)
+	for row := -3; row <= 3; row++ {
+		for col := -3; col <= 3; col++ {
+			latitude, longitude := cityGridTestHexCenter(model.CityGridBeijing, row, col)
+			if got := cityGridCellOfCity(model.CityGridBeijing, latitude, longitude); got.Row != row || got.Col != col {
+				t.Fatalf("center (%d,%d) mapped to %+v", row, col, got)
+			}
+			for _, offset := range offsets {
+				pointLat := latitude + offset[1]/cityGridMetersDeg
+				pointLng := longitude + offset[0]/metersPerDegreeLng
+				if got := cityGridCellOfCity(model.CityGridBeijing, pointLat, pointLng); got.Row != row || got.Col != col {
+					t.Fatalf("inside point for (%d,%d) mapped to %+v", row, col, got)
+				}
+			}
+		}
+	}
+}
+
+func cityGridTestHexCenter(city string, row, col int) (latitude, longitude float64) {
+	originLatitude, originLongitude, referenceLatitude := cityGridGridParams(city)
+	radius := math.Sqrt(2 * float64(model.CityGridCellArea) / (3 * math.Sqrt(3)))
+	width := math.Sqrt(3) * radius
+	metersPerDegreeLng := cityGridMetersDeg * math.Cos(referenceLatitude*math.Pi/180)
+	eastMeters := (float64(col) + float64(absInt(row)%2)*0.5) * width
+	southMeters := float64(row)*1.5*radius + radius
+	return originLatitude - southMeters/cityGridMetersDeg, originLongitude + eastMeters/metersPerDegreeLng
+}
+
+func absInt(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
+}
+
 func TestCityGridPreferencesMergeAndValidate(t *testing.T) {
 	store, err := storage.NewCityGridStore(filepath.Join(t.TempDir(), "city-grid.db"))
 	if err != nil {
@@ -123,13 +170,12 @@ func TestCityGridPeriodicReportsDoNotRepeatClaims(t *testing.T) {
 	}
 	playerID := createPlayer("walking-player")
 	rivalID := createPlayer("rival-player")
-	latStep := 100 / cityGridMetersDeg
-	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
 	accurate := 8.0
 	point := func(row, col int, timestamp int64) model.CityGridPoint {
+		latitude, longitude := cityGridTestHexCenter(model.CityGridBeijing, row, col)
 		return model.CityGridPoint{
-			Latitude:    cityGridOriginLat - (float64(row)+0.5)*latStep,
-			Longitude:   cityGridOriginLng + (float64(col)+0.5)*lngStep,
+			Latitude:    latitude,
+			Longitude:   longitude,
 			TimestampMS: timestamp,
 			Accuracy:    &accurate,
 		}
@@ -218,13 +264,12 @@ func TestCityGridPaceUsesMovingDuration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	latStep := 100 / cityGridMetersDeg
-	lngStep := 100 / (cityGridMetersDeg * math.Cos(cityGridOriginLat*math.Pi/180))
 	accuracy := 5.0
 	point := func(row, col int, timestamp int64) model.CityGridPoint {
+		latitude, longitude := cityGridTestHexCenter(model.CityGridBeijing, row, col)
 		return model.CityGridPoint{
-			Latitude:    cityGridOriginLat - (float64(row)+0.5)*latStep,
-			Longitude:   cityGridOriginLng + (float64(col)+0.5)*lngStep,
+			Latitude:    latitude,
+			Longitude:   longitude,
 			TimestampMS: timestamp,
 			Accuracy:    &accuracy,
 		}

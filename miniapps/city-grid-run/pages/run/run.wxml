@@ -22,8 +22,8 @@
         ></map>
         <block wx:else>
           <view class="view-map">
-            <view wx:for="{{viewCells}}" wx:key="key" class="view-cell" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};height:{{item.height}};background:{{item.bg}}"></view>
-            <view wx:for="{{viewLines}}" wx:key="key" class="view-grid-line" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};height:{{item.height}};background:{{item.bg}};transform:{{item.offset}}"></view>
+            <view wx:for="{{viewCells}}" wx:key="key" class="view-hex" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};height:{{item.height}};background:{{item.bg}}"></view>
+            <view wx:for="{{viewLines}}" wx:key="key" class="view-grid-edge {{item.dotted ? 'view-grid-edge-dotted' : ''}}" style="left:{{item.left}};top:{{item.top}};width:{{item.width}};border-top-color:{{item.color}};border-top-width:{{item.lineWidth}}px;transform:{{item.transform}}"></view>
             <view wx:for="{{viewAvatars}}" wx:key="key" class="view-avatar" style="left:{{item.left}};top:{{item.top}};border-color:{{item.border}}">
               <image class="view-avatar-image" src="{{item.avatarUrl}}" mode="aspectFill"></image>
             </view>
@@ -41,28 +41,17 @@
             </view>
           </view>
         </view>
+        <view class="map-summary">
+          <view class="map-summary-copy">
+            <text>我的领地</text>
+            <text class="map-summary-value">{{myAreaText}}</text>
+            <text class="map-summary-separator">·</text>
+            <text class="map-summary-value">{{myCells}} 格</text>
+          </view>
+        </view>
       </view>
 
       <view class="run-sheet">
-        <view class="stats-bar">
-          <view class="stat">
-            <view class="stat-label">里程</view>
-            <view class="stat-num">{{distance}}<text class="stat-unit">m</text></view>
-          </view>
-          <view class="stat">
-            <view class="stat-label">地盘</view>
-            <view class="stat-num">{{myAreaDisplay ? myAreaDisplay.value : '—'}}<text wx:if="{{myAreaDisplay}}" class="stat-unit">{{myAreaDisplay.unit}}</text></view>
-          </view>
-          <view class="stat">
-            <view class="stat-label">本次新增</view>
-            <view class="stat-num">{{gainAreaDisplay.value}}<text class="stat-unit">{{gainAreaDisplay.unit}}</text></view>
-          </view>
-          <view class="stat">
-            <view class="stat-label">每公里用时</view>
-            <view class="stat-num">{{pace}}<text wx:if="{{pace !== '--'}}" class="stat-unit">/km</text></view>
-          </view>
-        </view>
-
         <view class="panel">
           <view class="tabs">
             <view class="tab {{tab === 'run' ? 'on' : ''}}" data-tab="run" bindtap="switchTab">占地</view>
@@ -73,11 +62,39 @@
 
           <view wx:if="{{tab === 'run'}}" class="pane">
             <template wx:if="{{!testMode && !needLogin}}" is="season-header" data="{{seasonCurrent, seasonStatus}}"/>
-            <view class="actions">
-              <button class="btn btn-primary" bindtap="toggleRun" disabled="{{!testMode && outsideCity && !tracking && !canDiscardRun && runBtnText !== '查看结果'}}">{{runBtnText}}</button>
-              <button wx:if="{{canFinish && !tracking}}" class="btn btn-soft" bindtap="endRun">结算</button>
-              <button wx:if="{{testMode}}" class="btn btn-soft" bindtap="rivalGrab">模拟对手</button>
+            <view class="activity-card {{paused ? 'is-paused' : tracking ? 'is-running' : ''}}">
+              <view class="activity-header">
+                <view class="activity-title-wrap">
+                  <view class="activity-status-dot"></view>
+                  <text class="activity-title">{{paused ? '运动已暂停' : tracking ? '正在占地' : runBtnText === '正在上传' ? '正在同步战绩' : runBtnText === '重试上传' ? '战绩待上传' : runBtnText === '查看结果' ? '本次占地已完成' : '准备出发'}}</text>
+                </view>
+                <text wx:if="{{paused || canDiscardRun || runBtnText === '重试上传'}}" class="activity-discard" bindtap="discardCurrentRun">丢弃</text>
+              </view>
+              <view class="activity-metrics">
+                <view class="activity-metric">
+                  <text class="activity-label">已记录里程</text>
+                  <view class="activity-value-row">
+                    <text class="activity-value">{{distanceKmText}}</text>
+                    <text class="activity-unit">公里</text>
+                  </view>
+                </view>
+                <view class="activity-divider"></view>
+                <view class="activity-metric">
+                  <text class="activity-label">用时</text>
+                  <view class="activity-value-row">
+                    <text class="activity-value activity-time">{{elapsedText}}</text>
+                  </view>
+                </view>
+              </view>
+              <text class="activity-hint">{{paused ? '点击继续可恢复记录。' : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : '开始后记录已走里程，并持续点亮经过的格子。')}}</text>
+              <view class="activity-actions">
+                <button class="activity-primary" bindtap="toggleRun" disabled="{{authorizing || runBtnText === '正在上传' || (!testMode && outsideCity && !tracking && !paused && runBtnText !== '重试上传' && runBtnText !== '查看结果')}}">
+                  {{paused ? '继续' : tracking ? '暂停' : runBtnText === '重试上传' ? '重试上传' : runBtnText === '正在上传' ? '正在上传…' : runBtnText === '查看结果' ? '查看结果' : (!testMode && outsideCity ? '当前城市不可占地' : '开始占地')}}
+                </button>
+                <button wx:if="{{tracking || paused}}" class="activity-secondary" bindtap="endRun">结束记录</button>
+              </view>
             </view>
+            <button wx:if="{{testMode}}" class="activity-test-action" bindtap="rivalGrab">模拟对手抢一格</button>
             <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
             <view class="details-group">
               <view class="kv"><text>当前状态</text><text class="kv-val">{{statusText}}</text></view>

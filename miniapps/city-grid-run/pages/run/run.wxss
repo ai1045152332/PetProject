@@ -167,16 +167,19 @@
   max-width: calc(100% - 132rpx);
   z-index: 8;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-end;
   justify-content: flex-end;
-  padding: 14rpx 20rpx;
+  gap: 2rpx;
+  padding: 12rpx 18rpx;
   border: 1rpx solid rgba(15, 23, 42, .07);
-  border-radius: 999rpx;
+  border-radius: 24rpx;
   background: rgba(255, 255, 255, .94);
   box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, .1);
   box-sizing: border-box;
 }
 .map-summary-copy { display: flex; align-items: baseline; justify-content: flex-end; gap: 6rpx; min-width: 0; color: var(--ui-text); font-size: 21rpx; white-space: nowrap; }
+.map-summary-rate { font-size: 20rpx; }
 .map-summary-value { color: var(--ui-ink); font-size: 23rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
 .map-summary-separator { color: #a1a1aa; }
 .run-sheet {
@@ -252,11 +255,11 @@
 .activity-secondary::after { border: 0; }
 .activity-test-action {
   width: auto;
-  margin: 18rpx 4rpx 0;
+  margin: 12rpx 2rpx 0;
   padding: 0;
   background: transparent;
   color: var(--ui-accent-text);
-  font-size: 23rpx;
+  font-size: 22rpx;
   line-height: 1.5;
   text-align: left;
 }
@@ -295,15 +298,17 @@
   font-size: 24rpx;
   margin-bottom: 18rpx;
 }
+.activity-card .challenge { margin: 12rpx 0 0; padding: 12rpx 16rpx; font-size: 22rpx; }
+.activity-card .hint { padding: 10rpx 2rpx 0; font-size: 22rpx; }
 .inline-swatch { display: inline-block; width: 14rpx; height: 14rpx; margin-right: 8rpx; border-radius: 50%; }
 .details-group { background: #fff; border-radius: 28rpx; padding: 0 24rpx; }
-.activity-nearby { margin-top: 20rpx; }
 .claim-progress {
   margin-top: 16rpx;
   padding: 18rpx 24rpx;
   border-radius: 24rpx;
   background: #fff;
 }
+.activity-card .claim-progress { margin-top: 14rpx; padding: 14rpx 16rpx; background: var(--ui-surface); }
 .claim-progress-row { display: flex; align-items: center; gap: 14rpx; color: var(--ui-text); font-size: 22rpx; }
 .claim-progress-row + .claim-progress-row { margin-top: 12rpx; }
 .claim-progress-row > text:first-child { flex: 0 0 52rpx; }
@@ -358,7 +363,9 @@
 .profile-menu-row + .profile-menu-row { border-top: 1rpx solid var(--ui-line); }
 .profile-menu-row::after { border: 0; }
 .profile-menu-row[disabled] { color: var(--ui-text); background: #ffffff; }
-.profile-menu-icon { flex: 0 0 34rpx; color: var(--ui-accent-text); }
+.profile-menu-icon { position: relative; width: 34rpx; height: 36rpx; flex: 0 0 34rpx; color: var(--ui-accent-text); }
+.profile-friends-icon::before { content: ''; position: absolute; top: 2rpx; left: 3rpx; width: 12rpx; height: 12rpx; border: 2rpx solid currentColor; border-radius: 50%; box-shadow: 15rpx 2rpx 0 -2rpx var(--ui-accent-text); box-sizing: border-box; }
+.profile-friends-icon::after { content: ''; position: absolute; bottom: 2rpx; left: 0; width: 24rpx; height: 14rpx; border: 2rpx solid currentColor; border-radius: 12rpx 12rpx 4rpx 4rpx; box-sizing: border-box; }
 .profile-menu-label { flex: 1; }
 .profile-icon-share { position: relative; width: 34rpx; height: 36rpx; }
 .profile-icon-share-tray {

@@ -48,13 +48,16 @@
             <text class="map-summary-separator">·</text>
             <text class="map-summary-value">{{myCells}} 格</text>
           </view>
+          <view class="map-summary-copy map-summary-rate">
+            <text>周边 1km 占领率</text>
+            <text class="map-summary-value">{{nearbyRate === null ? '—' : nearbyRate + '%'}}</text>
+          </view>
         </view>
       </view>
 
       <view class="run-sheet">
         <view class="panel">
           <view wx:if="{{tab === 'run'}}" class="pane">
-            <template is="season-header" data="{{seasonCurrent, seasonStatus, showSeasonRule: true}}"/>
             <view class="activity-card {{paused ? 'is-paused' : tracking ? 'is-running' : ''}}">
               <view class="activity-header">
                 <view class="activity-title-wrap">
@@ -79,35 +82,29 @@
                   </view>
                 </view>
               </view>
-              <text class="activity-hint">{{paused ? '点击继续可恢复记录。' : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : '开始后记录已走里程，并持续点亮经过的格子。')}}</text>
+              <text class="activity-hint">{{paused ? '点击继续可恢复记录。' : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : (testMode ? '使用模拟路线与本地测试存档。' : '开始后记录已走里程，并持续点亮经过的格子。'))}}</text>
+              <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
+              <view wx:if="{{mapStatus}}" class="hint">{{mapStatus}}</view>
+              <view wx:if="{{showClaimProgress}}" class="claim-progress">
+                <view class="claim-progress-row">
+                  <text>停留</text>
+                  <view class="claim-progress-track"><view class="claim-progress-fill" style="width:{{claimTimePercent}}%;background:{{myColor}}"></view></view>
+                  <text class="claim-progress-value">{{claimTimeRemaining}}s</text>
+                </view>
+                <view class="claim-progress-row">
+                  <text>移动</text>
+                  <view class="claim-progress-track"><view class="claim-progress-fill" style="width:{{claimDistancePercent}}%;background:{{myColor}}"></view></view>
+                  <text class="claim-progress-value">{{claimDistanceRemaining}}m</text>
+                </view>
+              </view>
               <view class="activity-actions">
                 <button class="activity-primary" bindtap="toggleRun" disabled="{{authorizing || runBtnText === '正在上传' || (!testMode && outsideCity && !tracking && !paused && runBtnText !== '重试上传' && runBtnText !== '查看结果')}}">
                   {{paused ? '继续' : tracking ? '暂停' : runBtnText === '重试上传' ? '重试上传' : runBtnText === '正在上传' ? '正在上传…' : runBtnText === '查看结果' ? '查看结果' : (!testMode && outsideCity ? '当前城市不可占地' : '开始占地')}}
                 </button>
                 <button wx:if="{{tracking || paused}}" class="activity-secondary" bindtap="endRun">结束记录</button>
               </view>
+              <button wx:if="{{testMode}}" class="activity-test-action" bindtap="rivalGrab">模拟对手抢一格</button>
             </view>
-            <button wx:if="{{testMode}}" class="activity-test-action" bindtap="rivalGrab">模拟对手抢一格</button>
-            <view class="challenge" wx:if="{{!testMode && challengeAreaText}}">好友挑战：占领 {{challengeAreaText}} 的地盘</view>
-            <view class="details-group activity-nearby">
-              <view class="kv"><text>周边 1km 占领率</text><text class="kv-val">{{nearbyRate === null ? '—' : nearbyRate + '%'}}</text></view>
-            </view>
-            <view wx:if="{{showClaimProgress}}" class="claim-progress">
-              <view class="claim-progress-row">
-                <text>停留</text>
-                <view class="claim-progress-track"><view class="claim-progress-fill" style="width:{{claimTimePercent}}%;background:{{myColor}}"></view></view>
-                <text class="claim-progress-value">{{claimTimeRemaining}}s</text>
-              </view>
-              <view class="claim-progress-row">
-                <text>移动</text>
-                <view class="claim-progress-track"><view class="claim-progress-fill" style="width:{{claimDistancePercent}}%;background:{{myColor}}"></view></view>
-                <text class="claim-progress-value">{{claimDistanceRemaining}}m</text>
-              </view>
-            </view>
-            <view wx:if="{{canDiscardRun}}" class="hint" bindtap="discardPendingRun">清除待上传战绩</view>
-            <view wx:if="{{mapStatus}}" class="hint">{{mapStatus}}</view>
-            <view wx:if="{{!testMode && outsideCity}}" class="hint">当前位置不在{{cityName}}，可以查看榜单，暂不能占地。</view>
-            <view class="hint">{{testMode ? '使用模拟路线与本地测试存档。' : '在所选城市，散步时也能占地。'}}</view>
           </view>
 
           <view wx:elif="{{tab === 'city' || tab === 'friend'}}" class="pane leaderboard-pane">
@@ -194,17 +191,17 @@
                 <view class="profile-chevron" aria-hidden="true"></view>
               </button>
               <view class="profile-menu-row" bindtap="openShareDetail" aria-role="button">
-                <view class="profile-menu-icon bottom-nav-icon nav-land" aria-hidden="true"><view class="nav-land-fold"></view></view>
+                <image class="profile-menu-icon" src="/assets/nav/tab-land.png" mode="aspectFit" aria-hidden="true"></image>
                 <text class="profile-menu-label">最近战绩</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>
               <view class="profile-menu-row" data-tab="friend" bindtap="switchTab" aria-role="button">
-                <view class="profile-menu-icon bottom-nav-icon nav-friend" aria-hidden="true"><view class="nav-friend-person"></view></view>
+                <view class="profile-menu-icon profile-friends-icon" aria-hidden="true"></view>
                 <text class="profile-menu-label">好友榜</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>
               <view wx:if="{{!testMode && !needLogin}}" class="profile-menu-row" bindtap="openSeasonHistory" aria-role="button">
-                <view class="profile-menu-icon bottom-nav-icon nav-city" aria-hidden="true"><view class="nav-city-bar"></view></view>
+                <image class="profile-menu-icon" src="/assets/nav/tab-ranking.png" mode="aspectFit" aria-hidden="true"></image>
                 <text class="profile-menu-label">历史赛季</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>

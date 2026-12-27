@@ -492,6 +492,9 @@ Page({
     const next = { tab };
     if (tab === 'city' || tab === 'friend') next.rankTab = tab;
     this.setData(next);
+    if (tab === 'friend' && !this.data.testMode && !this.data.needLogin && typeof wx.showShareMenu === 'function') {
+      wx.showShareMenu({ menus: ['shareAppMessage'] });
+    }
     this.buildRender();
     if (this.data.tab === 'card') {
       this.refreshLatestResult();

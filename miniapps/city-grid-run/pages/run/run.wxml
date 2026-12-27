@@ -119,12 +119,13 @@
                 <text wx:if="{{tab === 'city'}}" class="leaderboard-caption">{{testMode ? '占地面积' : '赛季面积'}} · 前 10 名</text>
                 <text wx:else class="leaderboard-caption">{{testMode ? '按占地面积排名' : '按赛季面积排名'}}</text>
               </view>
-              <view wx:if="{{!testMode && tab === 'friend'}}" class="friend-invite-card">
+              <view wx:if="{{tab === 'friend'}}" class="friend-invite-card">
                 <view class="friend-invite-copy">
                   <view class="friend-invite-title">邀请好友一起占地</view>
-                  <view class="friend-invite-desc">对方打开链接后可添加为好友</view>
+                  <view class="friend-invite-desc">发送小程序邀请链接，对方打开后自动加入好友榜</view>
                 </view>
-                <button class="profile-edit friend-invite-button" open-type="share" data-type="invite">分享链接</button>
+                <button wx:if="{{!testMode}}" class="profile-edit friend-invite-button" open-type="share" data-type="invite" disabled="{{needLogin || authorizing}}">邀请好友</button>
+                <button wx:else class="profile-edit friend-invite-button" bindtap="toggleTestMode" disabled="{{authorizing}}">切换真实模式邀请</button>
               </view>
               <view wx:if="{{rankBoard.podium.length}}" class="rank-podium">
                 <view wx:for="{{rankBoard.podium}}" wx:key="id" class="podium-place podium-place-{{item.rank}}">

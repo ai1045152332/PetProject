@@ -158,18 +158,23 @@
           </view>
 
           <view wx:else class="pane profile-pane">
-            <view class="profile-section profile-info-section">
+            <view class="profile-section profile-info-section" style="background:linear-gradient(135deg,{{myColorSoft}},#ffffff 72%);border-color:{{myColorBorder}}">
+              <view class="profile-ambient" style="background:{{myColorSoft}}"></view>
               <view class="profile-header">
                 <view class="profile-identity" aria-role="button" aria-label="编辑头像和昵称" bindtap="openAuthSheet">
-                  <image wx:if="{{avatarUrl}}" class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
-                  <view wx:else class="profile-avatar profile-placeholder"><view class="profile-head"></view><view class="profile-body"></view></view>
-                  <view class="profile-name">{{testMode ? '测试玩家' : (nickname || '微信玩家')}}</view>
+                  <image wx:if="{{avatarUrl}}" class="profile-avatar" style="border-color:{{myColor}}" src="{{avatarUrl}}" mode="aspectFill"></image>
+                  <view wx:else class="profile-avatar profile-placeholder" style="color:{{myColor}};border-color:{{myColor}};background:{{myColorSoft}}"><view class="profile-head"></view><view class="profile-body"></view></view>
+                  <view class="profile-copy">
+                    <view class="profile-name">{{testMode ? '测试玩家' : (nickname || '微信玩家')}}</view>
+                    <view class="profile-color-meta"><view class="profile-color-dot" style="background:{{myColor}}"></view><text>{{myColorName}} · 我的领地色</text></view>
+                  </view>
                 </view>
-                <button wx:if="{{!testMode}}" class="profile-edit" bindtap="openAuthSheet" disabled="{{authorizing || tracking}}">编辑资料</button>
+                <button wx:if="{{!testMode}}" class="profile-edit profile-edit-compact" bindtap="openAuthSheet" disabled="{{authorizing || tracking}}" aria-label="编辑资料">编辑</button>
               </view>
             </view>
             <view class="profile-section profile-share-section">
-              <view class="profile-overview" bindtap="openShareDetail">
+              <view class="profile-overview" style="border-color:{{myColorBorder}}" bindtap="openShareDetail">
+                <view class="profile-overview-stripe" style="background:{{myColor}}"></view>
                 <text class="profile-overview-label">我的地盘</text>
                 <view class="profile-overview-total">{{shareArea ? occupiedCells : '—'}}<text class="profile-overview-unit">格</text></view>
                 <text class="profile-overview-area">{{shareArea ? shareArea.text : '正在读取地盘'}}</text>
@@ -188,22 +193,22 @@
             </view>
             <view class="profile-section profile-menu">
               <view class="profile-menu-row" bindtap="showFeatureComingSoon" aria-role="button" aria-label="我的足迹">
-                <image class="profile-menu-icon" src="/assets/nav/tab-land.png" mode="aspectFit" aria-hidden="true"></image>
+                <view class="profile-menu-icon-wrap" style="background:{{myColorSoft}}"><image class="profile-menu-icon" src="/assets/nav/tab-land.png" mode="aspectFit" aria-hidden="true"></image></view>
                 <text class="profile-menu-label">我的足迹</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>
               <view class="profile-menu-row" bindtap="showFeatureComingSoon" aria-role="button" aria-label="成就">
-                <image class="profile-menu-icon" src="/assets/nav/tab-ranking.png" mode="aspectFit" aria-hidden="true"></image>
+                <view class="profile-menu-icon-wrap" style="background:{{myColorSoft}}"><image class="profile-menu-icon" src="/assets/nav/tab-ranking.png" mode="aspectFit" aria-hidden="true"></image></view>
                 <text class="profile-menu-label">成就</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>
               <view class="profile-menu-row" bindtap="showFeatureComingSoon" aria-role="button" aria-label="好友打卡">
-                <view class="profile-menu-icon profile-friends-icon" aria-hidden="true"></view>
+                <view class="profile-menu-icon-wrap" style="background:{{myColorSoft}}"><image class="profile-menu-icon" src="/assets/nav/profile-friends.png" mode="aspectFit" aria-hidden="true"></image></view>
                 <text class="profile-menu-label">好友打卡</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>
               <view wx:if="{{!testMode && !needLogin}}" class="profile-menu-row" bindtap="openSeasonHistory" aria-role="button">
-                <image class="profile-menu-icon" src="/assets/nav/tab-ranking.png" mode="aspectFit" aria-hidden="true"></image>
+                <view class="profile-menu-icon-wrap" style="background:{{myColorSoft}}"><image class="profile-menu-icon" src="/assets/nav/profile-history.png" mode="aspectFit" aria-hidden="true"></image></view>
                 <text class="profile-menu-label">历史赛季</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>

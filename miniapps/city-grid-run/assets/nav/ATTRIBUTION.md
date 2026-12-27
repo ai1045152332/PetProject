@@ -3,6 +3,8 @@ The bottom navigation icons are rasterized from `@ant-design/icons-svg` 4.6.0:
 - `EnvironmentOutlined`
 - `TrophyOutlined`
 - `UserOutlined`
+- `TeamOutlined`
+- `HistoryOutlined`
 
 Source: https://github.com/ant-design/ant-design-icons
 

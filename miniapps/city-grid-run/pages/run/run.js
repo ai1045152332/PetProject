@@ -49,6 +49,8 @@ Page({
     claimTimeRemaining: 20,
     claimDistanceRemaining: 30,
     myColor: '#3B82F6',
+    myColorSoft: colors.withAlpha('#3B82F6', 0x1F),
+    myColorBorder: colors.withAlpha('#3B82F6', 0x47),
     myColorName: '天空蓝',
     challengeAreaText: '',
     mapSubkey: '',
@@ -453,7 +455,13 @@ Page({
     const colorIndex = ((profile.colorIndex || 0) % colors.PALETTE.length + colors.PALETTE.length) % colors.PALETTE.length;
     const color = colors.getColor(colorIndex);
     this.myColor = color.hex;
-    this.setData({ myColor: color.hex, myColorName: color.name, colorIndex });
+    this.setData({
+      myColor: color.hex,
+      myColorSoft: colors.withAlpha(color.hex, 0x1F),
+      myColorBorder: colors.withAlpha(color.hex, 0x47),
+      myColorName: color.name,
+      colorIndex
+    });
     this.refreshRanks();
   },
   applyPreferences(prefs) {

@@ -169,6 +169,8 @@ Page({
       showNativeMap: supportsNativeMap(),
       rankStatus: '', friendRankStatus: '', friendNotice: '',
       ...emptySeasonView(),
+      seasonStatus: testMode ? '测试模式使用本地战绩，赛季排名请切换真实模式查看' :
+        needLogin ? '微信登录后可查看当前赛季' : '正在加载赛季',
       mapStatus: '', canDiscardRun: false,
       territoryStatus: '',
       needLogin, editingProfile: false, avatarPath: '', draftNickname: '', loginError: '', authorizing: false,
@@ -193,6 +195,7 @@ Page({
         this.loginWithWeChat();
         return;
       }
+      this.loadSeason();
       if (this.openProfileSetupIfNeeded(account)) return;
       this.continueAfterProfileSetup();
     }
@@ -922,6 +925,7 @@ Page({
         } : { statusText: '准备出发' })
       });
       this.loadPreferences();
+      this.loadSeason();
       this.refreshLatestResult();
       this.buildRender();
       if (this.openProfileSetupIfNeeded(profile)) return;

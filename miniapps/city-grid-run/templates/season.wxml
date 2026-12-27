@@ -4,9 +4,15 @@
       <text class="season-title">第 {{seasonCurrent.number}} 赛季</text>
       <text class="season-dates">截至 {{seasonCurrent.ends}}（北京时间）</text>
     </view>
+    <button class="season-toggle" bindtap="openSeasonHistory">历史赛季</button>
   </view>
-  <view wx:elif="{{seasonStatus}}" class="season-status" bindtap="loadSeason">{{seasonStatus}}</view>
-  <view wx:if="{{seasonCurrent}}" class="season-rule">
+  <view wx:else class="season-header">
+    <view class="season-meta">
+      <text class="season-title">赛季</text>
+      <text class="season-dates" bindtap="loadSeason">{{seasonStatus || '正在加载赛季'}}</text>
+    </view>
+  </view>
+  <view wx:if="{{seasonCurrent && showSeasonRule}}" class="season-rule">
     本赛季点亮的格子须在截止前结算，每人每格只计一次。城市榜前三获得金、银、铜牌。
   </view>
 </template>

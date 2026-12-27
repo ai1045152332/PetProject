@@ -662,6 +662,9 @@
 
 .run-viewport { flex: 1; min-height: 0; overflow: hidden; }
 .run-content { height: 100%; display: flex; flex-direction: column; }
+.profile-page .run-sheet,
+.rank-scroll .run-sheet { margin-top: 0; border-radius: 0; }
+.profile-page .panel { -webkit-overflow-scrolling: touch; }
 .rank-scroll .run-content,
 .rank-scroll .run-sheet,
 .rank-scroll .panel { display: block; height: auto; overflow: visible; }

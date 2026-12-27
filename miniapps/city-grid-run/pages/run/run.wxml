@@ -1,8 +1,8 @@
 <import src="../../templates/season.wxml"/>
-<view class="run-page {{tab === 'city' || tab === 'friend' || tab === 'card' ? 'rank-scroll' : ''}}">
+<view class="run-page {{tab === 'city' || tab === 'friend' ? 'rank-scroll' : ''}} {{tab === 'card' ? 'profile-page' : ''}}">
   <view class="run-viewport">
     <view class="run-content">
-      <view class="map-area">
+      <view wx:if="{{tab === 'run'}}" class="map-area">
         <map
           wx:if="{{showNativeMap}}"
           id="city-map"
@@ -54,7 +54,7 @@
       <view class="run-sheet">
         <view class="panel">
           <view wx:if="{{tab === 'run'}}" class="pane">
-            <template wx:if="{{!testMode && !needLogin}}" is="season-header" data="{{seasonCurrent, seasonStatus}}"/>
+            <template is="season-header" data="{{seasonCurrent, seasonStatus, showSeasonRule: true}}"/>
             <view class="activity-card {{paused ? 'is-paused' : tracking ? 'is-running' : ''}}">
               <view class="activity-header">
                 <view class="activity-title-wrap">
@@ -111,6 +111,7 @@
           </view>
 
           <view wx:elif="{{tab === 'city' || tab === 'friend'}}" class="pane leaderboard-pane">
+            <template is="season-header" data="{{seasonCurrent, seasonStatus}}"/>
             <view class="leaderboard">
               <view class="ranking-switch" aria-role="tablist" aria-label="排行榜类型">
                 <button class="ranking-switch-item {{tab === 'city' ? 'on' : ''}}" data-tab="city" bindtap="switchTab" aria-pressed="{{tab === 'city'}}">城市榜</button>
@@ -120,7 +121,6 @@
                 <view class="leaderboard-title">{{tab === 'city' ? cityName + '城市榜' : '好友榜'}}</view>
                 <text wx:if="{{tab === 'city'}}" class="leaderboard-caption">{{testMode ? '占地面积' : '赛季面积'}} · 前 10 名</text>
                 <text wx:else class="leaderboard-caption">{{testMode ? '按占地面积排名' : '按赛季面积排名'}}</text>
-                <button wx:if="{{!testMode && tab === 'city'}}" class="season-toggle" bindtap="openSeasonHistory">历史赛季</button>
               </view>
               <view wx:if="{{!testMode && tab === 'friend'}}" class="friend-invite-card">
                 <view class="friend-invite-copy">

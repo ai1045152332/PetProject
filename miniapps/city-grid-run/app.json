@@ -17,10 +17,11 @@
   },
   "permission": {
     "scope.userLocation": {
-      "desc": "用于开始占地后在前台记录移动轨迹，计算里程和占领的格子"
+      "desc": "用于开始占地后在跑步期间记录移动轨迹，计算里程和占领的格子"
     }
   },
-  "requiredPrivateInfos": ["getLocation", "startLocationUpdate", "onLocationChange"],
+  "requiredBackgroundModes": ["location"],
+  "requiredPrivateInfos": ["getLocation", "startLocationUpdate", "startLocationUpdateBackground", "onLocationChange"],
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
   "sitemapLocation": "sitemap.json"

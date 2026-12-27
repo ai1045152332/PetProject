@@ -17,7 +17,7 @@
     <view class="card-head"><view class="icon blue">位</view><text class="card-title">位置信息</text></view>
     <text class="lead">用于把真实移动转换为里程、配速和格子战绩。</text>
     <view class="rows">
-      <view class="row"><text><text class="strong">何时获取：</text>只有你点击“开始占地”并授权位置权限后才会记录。</text></view>
+      <view class="row"><text><text class="strong">何时获取：</text>只有你点击“开始占地”并授权位置权限后才会记录。允许后台定位时，跑步中锁屏或切到后台也会继续记录。</text></view>
       <view class="row"><text><text class="strong">用于什么：</text>计算运动里程、用时、配速、停留占格，并判断所在城市和附近领地。</text></view>
       <view class="row"><text><text class="strong">如何保存：</text>定位点用于即时计算；战绩保存里程、用时、新增格子和正式占格结果，临时上报记录会定期清理。</text></view>
       <view class="row"><text><text class="strong">如何停止：</text>暂停或结束占地后停止本次记录，也可以在微信或系统设置中关闭位置权限。</text></view>

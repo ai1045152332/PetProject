@@ -427,7 +427,7 @@ Page({
     if (this.running) {
       this.reportClaimedCells();
       if (!this.backgroundTracking) {
-        this.pauseRun();
+        this.pauseRun('后台定位未开启，运动已暂停');
       }
     }
   },
@@ -900,12 +900,12 @@ Page({
     }
     this.startRun();
   },
-  pauseRun() {
+  pauseRun(statusText = '运动已暂停') {
     if (!this.running) return;
     this.reportClaimedCells();
     this.wasRunning = true;
     this.stopRun();
-    this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '运动已暂停' });
+    this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText });
   },
   discardCurrentRun() {
     if (this.uploading || this.authorizing) return;
@@ -1113,6 +1113,9 @@ Page({
     }
   },
   stopRun() {
+    if (this.running && !this.data.testMode && typeof wx.setKeepScreenOn === 'function') {
+      wx.setKeepScreenOn({ keepScreenOn: false });
+    }
     this.running = false;
     this.resetClaimProgress();
     this.backgroundTracking = false;
@@ -1132,7 +1135,10 @@ Page({
     if (this.running || this.summary || this.pendingRun) return;
     this.running = true;
     this.wasRunning = true;
-    if (!this.data.testMode) this.startCellReporter();
+    if (!this.data.testMode) {
+      if (typeof wx.setKeepScreenOn === 'function') wx.setKeepScreenOn({ keepScreenOn: true });
+      this.startCellReporter();
+    }
     this.setData({
       paused: false,
       tracking: true,

@@ -245,7 +245,7 @@ function buildGridLines(cells, range, scale, colorMap) {
         group = 'internal:' + cell.owner;
       } else if (hasMine) {
         color = colorMap.me.stroke;
-        width = 5;
+        width = 4;
         dottedLine = false;
         group = 'boundary:me';
       } else if (hasCurrent) {
@@ -255,7 +255,7 @@ function buildGridLines(cells, range, scale, colorMap) {
         group = 'boundary:current';
       } else {
         color = colorMap[cell.owner].stroke;
-        width = 4;
+        width = 3;
         dottedLine = true;
         group = 'boundary:' + cell.owner;
       }

@@ -571,6 +571,13 @@
 .profile-settings .profile-setting { min-height: 100rpx; box-sizing: border-box; }
 .profile-setting > text { flex-shrink: 0; color: var(--ui-ink); }
 .profile-setting-trailing { display: flex; align-items: center; justify-content: flex-end; gap: 14rpx; min-width: 0; }
+.profile-setting-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 120rpx;
+  width: 120rpx;
+}
 .profile-setting-value { display: flex; align-items: center; font-size: 24rpx; line-height: 1.4; white-space: nowrap; }
 .setting-copy { display: flex; flex-direction: column; min-width: 0; }
 .setting-copy > text:first-child { color: var(--ui-ink); font-size: 26rpx; }
@@ -579,6 +586,14 @@
 .setting-switch-knob { width: 44rpx; height: 44rpx; border-radius: 50%; background: #fff; box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, .25); transition: transform .18s; }
 .setting-switch.on { background: var(--ui-accent); }
 .setting-switch.on .setting-switch-knob { transform: translateX(36rpx); }
+.profile-setting-action .profile-chevron { margin: 0; }
+.profile-settings .profile-setting-button {
+  width: 112rpx;
+  height: 56rpx;
+  padding: 0;
+  border-radius: 17rpx;
+  font-size: 23rpx;
+}
 .profile-edit { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: auto; height: 64rpx; margin: 0; padding: 0 20rpx; border: 0; border-radius: 999rpx; background: var(--ui-accent-soft); color: var(--ui-accent-text); font-size: 24rpx; line-height: 1; white-space: nowrap; box-sizing: border-box; }
 .profile-edit::after { border: 0; }
 .color-picker-mask {

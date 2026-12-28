@@ -3,6 +3,7 @@ const api = require('../../utils/api.js');
 const store = require('../../utils/store.js');
 const colors = require('../../utils/colors.js');
 const grid = require('../../utils/grid.js');
+const { estimatedCalories } = require('../../utils/run-metrics.js');
 
 const MINI_COLS = 11;
 const MINI_ROWS = 5;
@@ -74,7 +75,7 @@ Page({
       distanceUnit: distance >= 1000 ? 'km' : 'm',
       durationText: movingSeconds ? clockText(movingSeconds, true) : '—',
       ascentText: Number.isFinite(raw.ascentMeters) ? String(raw.ascentMeters) : '—',
-      caloriesText: !testMode && distance > 0 ? String(Math.round(distance * 60 / 1000)) : '—',
+      caloriesText: !testMode && distance > 0 ? String(estimatedCalories(distance)) : '—',
       paceText: movingSeconds && distance ? clockText(movingSeconds * 1000 / distance) : '—',
       occupiedCells,
       newCells,

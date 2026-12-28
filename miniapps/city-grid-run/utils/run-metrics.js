@@ -12,25 +12,40 @@ function fetchRunWeather(point) {
   });
 }
 
-function elevationGain(points) {
-  let anchor;
-  let ascent = 0;
-  let hasPair = false;
-  for (const point of points) {
-    if (point.segmentStart || !Number.isFinite(point.altitude)) anchor = undefined;
-    if (!Number.isFinite(point.altitude)) continue;
-    if (anchor === undefined) {
-      anchor = point.altitude;
-      continue;
-    }
-    hasPair = true;
-    const change = point.altitude - anchor;
-    // Discard small altitude oscillations around the current anchor.
-    if (Math.abs(change) < 3) continue;
-    ascent += Math.max(0, change);
-    anchor = point.altitude;
+class ElevationGain {
+  constructor() {
+    this.ascent = 0;
+    this.hasPair = false;
   }
-  return hasPair ? Math.round(ascent) : null;
+
+  add(point) {
+    if (point.segmentStart || !Number.isFinite(point.altitude)) this.anchor = undefined;
+    if (!Number.isFinite(point.altitude)) return;
+    if (this.anchor === undefined) {
+      this.anchor = point.altitude;
+      return;
+    }
+    this.hasPair = true;
+    const change = point.altitude - this.anchor;
+    // Ignore small altitude oscillations around the current anchor.
+    if (Math.abs(change) < 3) return;
+    this.ascent += Math.max(0, change);
+    this.anchor = point.altitude;
+  }
+
+  get meters() {
+    return this.hasPair ? Math.round(this.ascent) : null;
+  }
 }
 
-module.exports = { fetchRunWeather, elevationGain };
+function elevationGain(points) {
+  const gain = new ElevationGain();
+  for (const point of points) gain.add(point);
+  return gain.meters;
+}
+
+function estimatedCalories(distance) {
+  return Math.round(distance * 60 / 1000);
+}
+
+module.exports = { fetchRunWeather, ElevationGain, elevationGain, estimatedCalories };

@@ -868,3 +868,8 @@
 .points-skin::after { border: 0; }
 .points-skin text:last-child { color: var(--ui-text); font-size: 21rpx; }
 .points-swatch { width: 54rpx; height: 48rpx; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+
+.activity-live { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12rpx 20rpx; margin-top: 18rpx; }
+.activity-live-metric { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4rpx 8rpx; padding: 8rpx 0; border-top: 1rpx solid var(--ui-line); font-size: 22rpx; }
+.activity-live-metric text:last-child { font-size: 25rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
+.activity-weather { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6rpx 16rpx; font-size: 22rpx; }

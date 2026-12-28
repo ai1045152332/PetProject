@@ -6,7 +6,7 @@ const store = require('../../utils/store.js');
 const mock = require('../../utils/mock.js');
 const config = require('../../utils/config.js');
 const api = require('../../utils/api.js');
-const { fetchRunWeather, elevationGain } = require('../../utils/run-metrics.js');
+const { fetchRunWeather, ElevationGain, elevationGain, estimatedCalories } = require('../../utils/run-metrics.js');
 const cities = require('../../utils/cities.js');
 const { emptySeasonView, seasonView } = require('../../utils/season.js');
 const {
@@ -15,6 +15,8 @@ const {
   DWELL_MS,
   CELL_CLAIM_DISTANCE_METERS
 } = require('../../utils/run-tracking.js');
+
+const EMPTY_LIVE_METRICS = { liveWeather: null, movingTimeText: '00:00', livePace: '—', liveAscent: null, liveCalories: 0 };
 
 const MAX_RUN_POINTS = 5000;
 const MAX_RUN_SECONDS = 4 * 60 * 60;
@@ -35,6 +37,7 @@ Page({
     distance: 0,
     distanceKmText: formatDistanceKm(0),
     elapsedText: '00:00',
+    ...EMPTY_LIVE_METRICS,
     myAreaText: '—',
     myCells: 0,
     nearbyRate: 0,
@@ -155,6 +158,7 @@ Page({
     const outsideCity = hasSavedPos && !savedInCity;
     this.cells = testMode ? store.getCells(true) : {};
     this.runPoints = [];
+    this.liveElevation = new ElevationGain();
     this.serverCells = {};
     this.serverPlayers = {};
     this.serverRanks = [];
@@ -219,7 +223,7 @@ Page({
       wallet: null, walletBusy: false, walletError: '',
       showColorPicker: false, colorPickerScrollIntoView: '', colorChoices: colors.colorChoices(),
       mapMarkers: [], viewCells: [], viewLines: [], viewAvatars: [],
-      distance: 0, distanceKmText: formatDistanceKm(0), elapsedText: '00:00',
+      distance: 0, distanceKmText: formatDistanceKm(0), elapsedText: '00:00', ...EMPTY_LIVE_METRICS,
       paused: false,
       locationMode: '',
       runBtnText: outsideCity ? '当前城市不可占地' : '开始占地',
@@ -1003,6 +1007,7 @@ Page({
         this.stopRun();
         this.resetCellReporter();
         this.runPoints = [];
+        this.liveElevation = new ElevationGain();
         this.distance = 0;
         this.elapsed = 0;
         this.movingElapsed = 0;
@@ -1359,6 +1364,13 @@ Page({
         return;
       }
       this.runPoints.push(point);
+      this.liveElevation.add(sample.blocked ? {} : point);
+      if (this.runPoints.length === 1 && !this.pageHidden) {
+        const elevation = this.liveElevation;
+        fetchRunWeather(point).then(weather => {
+          if (weather && this.liveElevation === elevation) this.setData({ liveWeather: weather });
+        });
+      }
       if (this.runTracking.cell && (this.runTracking.cell !== prevCell || this.runTracking.cellSince !== prevCellSince)) {
         this.currentCellStartIdx = this.runPoints.length - 1;
       }
@@ -1393,6 +1405,11 @@ Page({
       statusText,
       distance: Math.round(this.distance),
       distanceKmText: formatDistanceKm(this.distance),
+      movingTimeText: formatElapsedTime(this.movingElapsed),
+      livePace: this.distance >= 10 && this.movingElapsed > 0
+        ? formatElapsedTime(this.movingElapsed * 1000 / this.distance) : '—',
+      liveAscent: this.liveElevation.meters,
+      liveCalories: estimatedCalories(this.distance),
       elapsedText: testMode ? formatElapsedTime(this.elapsed) : this.currentRunElapsedText()
     });
     this.buildRender();
@@ -1655,12 +1672,13 @@ Page({
     }
     if (!this.pendingRun && this.distance < 1 && !this.completedDwell) {
       this.runPoints = [];
+      this.liveElevation = new ElevationGain();
       this.elapsed = 0;
       this.movingElapsed = 0;
       this.resetCellReporter();
       this.setData({
         tracking: false, paused: false, runBtnText: '开始占地',
-        distanceKmText: formatDistanceKm(0), elapsedText: '00:00',
+        distanceKmText: formatDistanceKm(0), elapsedText: '00:00', ...EMPTY_LIVE_METRICS,
         statusText: '同一格停留满 20 秒或移动满 30 米即可点亮'
       });
       return;

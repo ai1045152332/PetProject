@@ -90,6 +90,17 @@
                   </view>
                 </view>
               </view>
+              <view wx:if="{{tracking || paused}}" class="activity-live">
+                <view class="activity-live-metric"><text>运动时间</text><text>{{movingTimeText}}</text></view>
+                <view class="activity-live-metric"><text>平均配速</text><text>{{livePace}}{{livePace === '—' ? '' : ' /km'}}</text></view>
+                <view class="activity-live-metric"><text>累计上升</text><text>{{liveAscent === null ? '—' : liveAscent + ' m'}}</text></view>
+                <view class="activity-live-metric"><text>热量估算</text><text>{{testMode ? '—' : liveCalories + ' kcal'}}</text></view>
+                <view wx:if="{{liveWeather}}" class="activity-weather">
+                  <text wx:if="{{liveWeather.nowTemp}}">{{liveWeather.nowText}} {{liveWeather.nowTemp}} °C</text>
+                  <text wx:if="{{liveWeather.humidity}}">湿度 {{liveWeather.humidity}}%</text>
+                  <text wx:if="{{liveWeather.windSpeed}}">{{liveWeather.windDir}} {{liveWeather.windSpeed}} km/h</text>
+                </view>
+              </view>
               <text class="activity-hint">{{paused ? (statusText === '运动已暂停' ? '点击继续可恢复记录。' : statusText + '。点击继续可恢复记录。') : tracking ? statusText : runBtnText === '正在上传' ? '正在保存本次轨迹和已占领格子。' : runBtnText === '重试上传' ? '本次轨迹已保留，网络恢复后可重试。' : runBtnText === '查看结果' ? '本次记录已结算，可以查看完整战绩。' : (!testMode && outsideCity ? '当前位置不在' + cityName + '，暂时不能开始占地。' : '开始后记录已走里程，并持续点亮经过的格子。')}}</text>
               <view wx:if="{{!testMode && (tracking || paused) && locationMode === 'foreground'}}" class="activity-location-notice">
                 <text>当前仅能在前台记录。要锁屏继续记录，请在位置信息设置中允许离开小程序后使用。</text>

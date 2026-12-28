@@ -77,7 +77,7 @@
               </view>
               <view class="activity-metrics">
                 <view class="activity-metric">
-                  <text class="activity-label">已记录里程</text>
+                  <text class="activity-label">本次里程</text>
                   <view class="activity-value-row">
                     <text class="activity-value">{{distanceKmText}}</text>
                     <text class="activity-unit">公里</text>
@@ -85,7 +85,7 @@
                 </view>
                 <view class="activity-divider"></view>
                 <view class="activity-metric">
-                  <text class="activity-label">用时</text>
+                  <text class="activity-label">记录计时</text>
                   <view class="activity-value-row">
                     <text class="activity-value activity-time">{{elapsedText}}</text>
                   </view>
@@ -226,6 +226,25 @@
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>
             </view>
+            <view wx:if="{{!testMode && !needLogin}}" class="profile-section points-section">
+              <view class="profile-section-title">积分皮肤</view>
+              <view wx:if="{{wallet}}" class="details-group points-card">
+                <view class="points-balance"><text>可用积分</text><text>{{wallet.balance}}</text></view>
+                <view class="points-actions">
+                  <button class="btn btn-soft" disabled="{{walletBusy || wallet.checkedIn}}" bindtap="checkIn">{{wallet.checkedIn ? '今日已签到' : '签到 +' + wallet.checkinPoints}}</button>
+                  <button class="btn btn-soft" open-type="share" data-type="invite">邀请好友 +{{wallet.invitePoints}}</button>
+                </view>
+                <text class="points-note">好友首次通过邀请添加好友后，邀请人获得积分。</text>
+                <view class="points-skins">
+                  <button wx:for="{{wallet.skins}}" wx:key="index" class="points-skin" data-index="{{item.index}}" bindtap="redeemSkin" disabled="{{walletBusy || item.index === colorIndex}}">
+                    <view class="points-swatch" style="background:{{item.hex}}"></view>
+                    <text>{{item.name}}</text>
+                    <text>{{item.index === colorIndex ? '使用中' : item.owned ? '使用' : wallet.skinPrice + ' 积分'}}</text>
+                  </button>
+                </view>
+              </view>
+              <view wx:else class="leaderboard-notice" bindtap="refreshWallet">{{walletError || (walletBusy ? '正在加载积分' : '点击加载积分')}}</view>
+            </view>
             <view wx:if="{{!testMode && !needLogin}}" class="profile-section profile-season-section">
               <view class="profile-section-title">我的赛季奖励</view>
               <view wx:if="{{seasonCurrent && seasonRewards.length}}" class="details-group">
@@ -303,7 +322,7 @@
       </view>
       <scroll-view class="color-picker-scroll" scroll-y enhanced="{{true}}" show-scrollbar="{{false}}" scroll-with-animation="{{true}}" scroll-into-view="{{colorPickerScrollIntoView}}">
         <view class="color-picker-grid">
-          <view wx:for="{{colorChoices}}" wx:key="index" id="color-option-{{item.index}}" class="color-option {{item.index === colorIndex ? 'selected' : ''}}" data-index="{{item.index}}" bindtap="selectColor">
+          <view wx:for="{{colorChoices}}" wx:key="index" wx:if="{{item.index < baseColorCount || item.index === colorIndex}}" id="color-option-{{item.index}}" class="color-option {{item.index === colorIndex ? 'selected' : ''}}" data-index="{{item.index}}" bindtap="selectColor">
             <view class="color-option-dot" style="background:{{item.hex}}"></view>
             <text class="color-option-name">{{item.name}}</text>
           </view>

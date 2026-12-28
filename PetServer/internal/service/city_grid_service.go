@@ -290,7 +290,7 @@ func (s *CityGridService) SavePreferences(ctx context.Context, playerID int64, c
 	if colorIndex == nil && showAvatar == nil {
 		return model.CityGridPreferences{}, fmt.Errorf("%w：至少需要修改一项设置", ErrCityGridInvalid)
 	}
-	if colorIndex != nil && (*colorIndex < 0 || *colorIndex >= model.CityGridColorCount) {
+	if colorIndex != nil && (*colorIndex < 0 || *colorIndex >= model.CityGridSkinColorCount) {
 		return model.CityGridPreferences{}, fmt.Errorf("%w：颜色编号无效", ErrCityGridInvalid)
 	}
 	prefs, err := s.store.Preferences(ctx, playerID)
@@ -298,6 +298,13 @@ func (s *CityGridService) SavePreferences(ctx context.Context, playerID int64, c
 		return model.CityGridPreferences{}, err
 	}
 	if colorIndex != nil {
+		owned, err := s.store.OwnsSkin(ctx, playerID, *colorIndex)
+		if err != nil {
+			return prefs, err
+		}
+		if !owned {
+			return prefs, fmt.Errorf("%w：请先兑换该皮肤", ErrCityGridInvalid)
+		}
 		prefs.ColorIndex = *colorIndex
 	}
 	if showAvatar != nil {
@@ -419,4 +426,15 @@ func roundCityGridHexAxial(col, row float64) (roundedCol, roundedRow float64) {
 func cityGridDistance(a, b model.CityGridPoint) float64 {
 	meanLat := (a.Latitude + b.Latitude) / 2 * math.Pi / 180
 	return math.Hypot((a.Latitude-b.Latitude)*cityGridMetersDeg, (a.Longitude-b.Longitude)*cityGridMetersDeg*math.Cos(meanLat))
+}
+
+func (s *CityGridService) Wallet(ctx context.Context, playerID int64, action string, skin int) (storage.CityGridWallet, error) {
+	if action != "" && action != "checkin" && (action != "redeem" || skin < model.CityGridColorCount || skin >= model.CityGridSkinColorCount) {
+		return storage.CityGridWallet{}, ErrCityGridInvalid
+	}
+	wallet, err := s.store.Wallet(ctx, playerID, action, skin)
+	if errors.Is(err, storage.ErrCityGridPointsInsufficient) {
+		return wallet, fmt.Errorf("%w：%s", ErrCityGridInvalid, err)
+	}
+	return wallet, err
 }

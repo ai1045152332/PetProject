@@ -18,6 +18,9 @@ Page({
     ceremonyActive: false,
     displayOccupiedCells: 0,
     generatingPoster: false,
+    shareOpen: false,
+    posterPath: '',
+    posterError: '',
     playerNickname: '微信玩家',
     playerAvatarUrl: '',
     playerInitial: '微',
@@ -69,7 +72,9 @@ Page({
       cityName: raw.cityName || grid.getCity().name || '北京市',
       distance: distance >= 1000 ? (distance / 1000).toFixed(2) : distance,
       distanceUnit: distance >= 1000 ? 'km' : 'm',
-      durationText: seconds ? clockText(seconds, true) : '—',
+      durationText: movingSeconds ? clockText(movingSeconds, true) : '—',
+      ascentText: Number.isFinite(raw.ascentMeters) ? String(raw.ascentMeters) : '—',
+      caloriesText: !testMode && distance > 0 ? String(Math.round(distance * 60 / 1000)) : '—',
       paceText: movingSeconds && distance ? clockText(movingSeconds * 1000 / distance) : '—',
       occupiedCells,
       newCells,
@@ -139,13 +144,17 @@ Page({
       }
     }, 28);
   },
-  async savePoster() {
-    if (!this.data.canShareRun || this.data.generatingPoster) return;
-    if (typeof wx.createSelectorQuery !== 'function' || typeof wx.canvasToTempFilePath !== 'function') {
-      toast('请在微信中保存战绩海报');
-      return;
-    }
-    this.setData({ generatingPoster: true });
+  openShare() {
+    if (!this.data.canShareRun) return;
+    this.setData({ shareOpen: true });
+    if (!this.data.posterPath) this.preparePoster();
+  },
+  closeShare() {
+    this.setData({ shareOpen: false });
+  },
+  async preparePoster() {
+    if (this.data.generatingPoster) return;
+    this.setData({ generatingPoster: true, posterError: '' });
     try {
       const canvas = await queryPosterCanvas(this);
       await renderPoster(canvas, {
@@ -159,12 +168,21 @@ Page({
         avatarUrl: this.playerAvatarUrl,
         testMode: this.data.testMode
       });
-      const tempFilePath = await exportPosterFile(canvas);
-      await persistPosterImage(tempFilePath);
+      const posterPath = await exportPosterFile(canvas);
+      this.shareImagePath = await exportPosterFile(canvas, true).catch(() => '');
+      this.setData({ posterPath });
     } catch (err) {
-      toast((err && err.message) || '海报生成失败，请重试');
+      this.setData({ posterError: (err && err.message) || '海报生成失败，请重试' });
     } finally {
       this.setData({ generatingPoster: false });
+    }
+  },
+  async savePoster() {
+    if (!this.data.posterPath) return;
+    try {
+      await persistPosterImage(this.data.posterPath);
+    } catch (err) {
+      toast((err && err.message) || '保存失败，请重试');
     }
   },
   goBack() {
@@ -173,7 +191,12 @@ Page({
     else goToMap();
   },
   onShareAppMessage() {
-    if (this.data.canShareRun) return app.shareCard(this.run);
+    if (!this.data.canShareRun) return;
+    const card = app.shareCard(this.run);
+    if (this.shareImagePath) card.imageUrl = this.shareImagePath;
+    const { distance, distanceUnit, newCells } = this.data.summary;
+    card.title = `城格跑 · ${distance} ${distanceUnit} · 新占 ${newCells} 格`;
+    return card;
   }
 });
 
@@ -372,20 +395,23 @@ function loadPosterImage(canvas, src) {
 
 async function renderPoster(canvas, payload) {
   const width = 750;
-  const height = 1120;
+  const height = 1280;
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   const { summary, myColor, highlights, territoryCells, hasNew, hasOwned, nickname, avatarUrl } = payload;
 
   // Background
-  ctx.fillStyle = '#f2f2f7';
+  ctx.fillStyle = '#101933';
   ctx.fillRect(0, 0, width, height);
 
   // Top dark hero card
   const cardX = 36, cardY = 36, cardW = width - 72, cardH = 590;
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 34);
-  ctx.fillStyle = '#141c2c';
+  const field = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  field.addColorStop(0, '#27235c');
+  field.addColorStop(1, '#122648');
+  ctx.fillStyle = field;
   ctx.fill();
 
   // Top color accent bar
@@ -515,8 +541,8 @@ async function renderPoster(canvas, payload) {
   ctx.fill();
   const metrics = [
     { title: '距离', value: String(summary.distance) + ' ' + summary.distanceUnit },
-    { title: '用时', value: summary.durationText },
-    { title: '每公里用时', value: summary.paceText === '—' ? '—' : summary.paceText + '/km' }
+    { title: '运动时间', value: summary.durationText },
+    { title: '平均配速', value: summary.paceText === '—' ? '—' : summary.paceText + '/km' }
   ];
   const colW = cardW / 3;
   metrics.forEach((metric, idx) => {
@@ -539,6 +565,20 @@ async function renderPoster(canvas, payload) {
   });
   ctx.textAlign = 'left';
   nextY += 156;
+
+  const ascent = summary.ascentText === '—' ? '—' : summary.ascentText + ' m';
+  const calories = summary.caloriesText === '—' ? '—' : summary.caloriesText + ' kcal';
+  const weather = summary.weather || {};
+  const conditions = [
+    weather.nowTemp && weather.nowTemp + ' °C',
+    weather.humidity && '湿度 ' + weather.humidity + '%',
+    weather.windSpeed && (weather.windDir || '') + ' ' + weather.windSpeed + ' km/h'
+  ].filter(Boolean).join('   ');
+  ctx.fillStyle = '#dce5ff';
+  ctx.font = '500 24px -apple-system, PingFang SC, sans-serif';
+  ctx.fillText('累计上升 ' + ascent + '     估算热量 ' + calories, cardX + 20, nextY + 31, cardW - 40);
+  if (conditions) ctx.fillText(conditions, cardX + 20, nextY + 70, cardW - 40);
+  nextY += conditions ? 98 : 61;
 
   // Territory summary rows card
   drawRoundedRect(ctx, cardX, nextY, cardW, 152, 28);
@@ -595,12 +635,13 @@ function drawRoundedRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
-function exportPosterFile(canvas) {
+function exportPosterFile(canvas, thumbnail = false) {
   return new Promise((resolve, reject) => {
     wx.canvasToTempFilePath({
       canvas,
-      destWidth: 750,
-      destHeight: 1120,
+      ...(thumbnail ? { x: 36, y: 36, width: 678, height: 542 } : {}),
+      destWidth: thumbnail ? 540 : canvas.width,
+      destHeight: thumbnail ? 432 : canvas.height,
       fileType: 'png',
       success: res => res && res.tempFilePath ? resolve(res.tempFilePath) : reject(new Error('海报导出失败')),
       fail: () => reject(new Error('海报导出失败，请重试'))

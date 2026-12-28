@@ -419,6 +419,9 @@ func (s *CityGridStore) RedeemInvite(ctx context.Context, inviteeID int64, token
 	if err != nil {
 		return 0, err
 	}
+	if err := rewardCityGridInvite(ctx, tx, inviterID, inviteeID); err != nil {
+		return 0, err
+	}
 	for _, pair := range [][2]int64{{inviterID, inviteeID}, {inviteeID, inviterID}} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO cgr_friends(player_id, friend_id, created_ms)
 			VALUES (?, ?, ?) ON CONFLICT(player_id, friend_id) DO NOTHING`, pair[0], pair[1], nowMS); err != nil {

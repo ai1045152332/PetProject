@@ -145,6 +145,10 @@ function acceptInvite(inviteToken) {
 
 function territory(city = grid.getCity().code) { return authorized('/territory', 'GET', { city }); }
 
+function wallet(action, skin) {
+  return authorized('/wallet', action ? 'POST' : 'GET', action ? { action, skin } : {});
+}
+
 function preferences() {
   return authorized('/preferences', 'GET', {});
 }
@@ -179,5 +183,5 @@ async function saveProfile(nickname, avatarPath, playerId) {
 
 module.exports = {
   hasAuth, login, getSessionPlayerId, submitRun, reportCells, nearbyCells, leaderboard, friendLeaderboard, season,
-  createInvite, acceptInvite, territory, preferences, savePreferences, saveProfile, avatarURL
+  createInvite, acceptInvite, territory, wallet, preferences, savePreferences, saveProfile, avatarURL
 };

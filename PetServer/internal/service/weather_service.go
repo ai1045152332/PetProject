@@ -96,8 +96,11 @@ func (s *WeatherService) Fetch(city string, lat, lon float64) (*model.WeatherRes
 	var now struct {
 		Code string `json:"code"`
 		Now  struct {
-			Temp string `json:"temp"`
-			Text string `json:"text"`
+			Temp      string `json:"temp"`
+			Text      string `json:"text"`
+			Humidity  string `json:"humidity"`
+			WindDir   string `json:"windDir"`
+			WindSpeed string `json:"windSpeed"`
 		} `json:"now"`
 	}
 	if err := s.getJSON(fmt.Sprintf("/v7/weather/now?location=%s&key=%s", loc, s.key), &now); err != nil {
@@ -166,9 +169,9 @@ func (s *WeatherService) Fetch(city string, lat, lon float64) (*model.WeatherRes
 	}
 
 	result := &model.WeatherResult{
-		City:     city,
-		NowTemp:  now.Now.Temp,
-		NowText:  now.Now.Text,
+		City:    city,
+		NowTemp: now.Now.Temp,
+		NowText: now.Now.Text, Humidity: now.Now.Humidity, WindDir: now.Now.WindDir, WindSpeed: now.Now.WindSpeed,
 		TodayMax: dailyResp.Daily[0].TempMax,
 		TodayMin: dailyResp.Daily[0].TempMin,
 		Hourly:   hourly,

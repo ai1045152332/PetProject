@@ -57,18 +57,34 @@
     </view>
 
     <view class="result-section-title">本次移动</view>
+    <view wx:if="{{summary.weather}}" class="result-weather">
+      <text wx:if="{{summary.weather.nowTemp}}">{{summary.weather.nowText}} {{summary.weather.nowTemp}} °C</text>
+      <text wx:if="{{summary.weather.humidity}}">湿度 {{summary.weather.humidity}}%</text>
+      <text wx:if="{{summary.weather.windSpeed}}">{{summary.weather.windDir}} {{summary.weather.windSpeed}} km/h</text>
+    </view>
     <view class="result-metrics">
       <view class="result-metric">
         <view class="metric-title">距离</view>
         <view class="metric-value">{{summary.distance}}<text class="metric-unit">{{summary.distanceUnit}}</text></view>
       </view>
       <view class="result-metric">
-        <view class="metric-title">用时</view>
+        <view class="metric-title">运动时间</view>
         <view class="metric-value">{{summary.durationText}}</view>
       </view>
       <view class="result-metric">
-        <view class="metric-title">每公里用时</view>
+        <view class="metric-title">平均配速</view>
         <view class="metric-value">{{summary.paceText}}<text wx:if="{{summary.paceText !== '—'}}" class="metric-unit">/km</text></view>
+      </view>
+    </view>
+
+    <view class="result-metrics result-extra-metrics">
+      <view class="result-metric">
+        <view class="metric-title">累计上升</view>
+        <view class="metric-value">{{summary.ascentText}}<text wx:if="{{summary.ascentText !== '—'}}" class="metric-unit">m</text></view>
+      </view>
+      <view class="result-metric">
+        <view class="metric-title">热量估算（按 60 kg）</view>
+        <view class="metric-value">{{summary.caloriesText}}<text wx:if="{{summary.caloriesText !== '—'}}" class="metric-unit">kcal</text></view>
       </view>
     </view>
 
@@ -85,10 +101,28 @@
 
   <view class="result-footer">
     <block wx:if="{{canShareRun}}">
-      <button class="btn btn-ghost" hover-class="btn-pressed" loading="{{generatingPoster}}" disabled="{{generatingPoster}}" bindtap="savePoster">{{generatingPoster ? '生成中…' : '保存海报'}}</button>
-      <button class="btn btn-primary" hover-class="btn-pressed" open-type="share">分享战绩</button>
+      <button class="btn btn-primary" hover-class="btn-pressed" bindtap="openShare">分享战绩</button>
     </block>
     <button wx:else class="btn btn-ghost" hover-class="btn-pressed" bindtap="goBack">返回</button>
+  </view>
+
+  <view wx:if="{{shareOpen}}" class="share-overlay">
+    <view class="share-header">
+      <text>分享战绩</text>
+      <button class="share-close" bindtap="closeShare">关闭</button>
+    </view>
+    <scroll-view scroll-y class="share-body">
+      <image wx:if="{{posterPath}}" class="share-poster" src="{{posterPath}}" mode="widthFix" />
+      <view wx:elif="{{posterError}}" class="share-status">
+        <text>{{posterError}}</text>
+        <button class="share-secondary" bindtap="preparePoster">重试</button>
+      </view>
+      <view wx:else class="share-status">正在生成海报…</view>
+    </scroll-view>
+    <view class="share-actions">
+      <button class="share-secondary" disabled="{{!posterPath}}" bindtap="savePoster">保存海报</button>
+      <button class="share-primary" disabled="{{!posterPath}}" open-type="share">发给微信好友</button>
+    </view>
   </view>
 
   <canvas id="poster-canvas" type="2d" class="poster-canvas"></canvas>

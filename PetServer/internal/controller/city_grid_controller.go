@@ -42,6 +42,8 @@ func (c *CityGridController) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/season", c.handle(c.season))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/territory", c.handle(c.territory))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/profile", c.handle(c.profile))
+	mux.HandleFunc("GET "+cityGridAPIPrefix+"/wallet", c.handle(c.wallet))
+	mux.HandleFunc("POST "+cityGridAPIPrefix+"/wallet", c.handle(c.wallet))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/preferences", c.handle(c.preferences))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/preferences", c.handle(c.savePreferences))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/friends/invite", c.handle(c.createInvite))
@@ -434,4 +436,20 @@ func writeCityGridResult(w http.ResponseWriter, data any, err error) {
 		log.Printf("[city-grid] %v", err)
 	}
 	writeJSON(w, status, Response{Code: status, Msg: msg})
+}
+
+func (c *CityGridController) wallet(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+		Skin   int    `json:"skin"`
+	}
+	if r.Method == http.MethodPost && !decodeCityGridRequest(w, r, 1024, &req) {
+		return
+	}
+	wallet, err := c.svc.Wallet(r.Context(), playerID, req.Action, req.Skin)
+	writeCityGridResult(w, wallet, err)
 }

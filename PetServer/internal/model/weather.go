@@ -17,13 +17,16 @@ type WeatherDaily struct {
 
 // WeatherResult 归一化后的天气数据（客户端直接消费，无需感知上游格式）
 type WeatherResult struct {
-	City     string          `json:"city"`
-	NowTemp  string          `json:"nowTemp"`
-	NowText  string          `json:"nowText"`
-	TodayMax string          `json:"todayMax"`
-	TodayMin string          `json:"todayMin"`
-	Hourly   []WeatherHourly `json:"hourly"`
-	Daily    []WeatherDaily  `json:"daily"`
+	City      string          `json:"city"`
+	NowTemp   string          `json:"nowTemp"`
+	NowText   string          `json:"nowText"`
+	Humidity  string          `json:"humidity,omitempty"`
+	WindDir   string          `json:"windDir,omitempty"`
+	WindSpeed string          `json:"windSpeed,omitempty"`
+	TodayMax  string          `json:"todayMax"`
+	TodayMin  string          `json:"todayMin"`
+	Hourly    []WeatherHourly `json:"hourly"`
+	Daily     []WeatherDaily  `json:"daily"`
 
 	// 服务端 TTL 缓存元信息：Cached=本次命中缓存，UpdatedAt=数据抓取时间（UnixMilli），TTLSec=缓存时长（秒）
 	Cached    bool  `json:"cached,omitempty"`

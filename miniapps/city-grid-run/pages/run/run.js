@@ -6,6 +6,7 @@ const store = require('../../utils/store.js');
 const mock = require('../../utils/mock.js');
 const config = require('../../utils/config.js');
 const api = require('../../utils/api.js');
+const { fetchRunWeather, elevationGain } = require('../../utils/run-metrics.js');
 const cities = require('../../utils/cities.js');
 const { emptySeasonView, seasonView } = require('../../utils/season.js');
 const {
@@ -32,7 +33,7 @@ Page({
     polygons: [],
     polylines: [],
     distance: 0,
-    distanceKmText: '0.00',
+    distanceKmText: formatDistanceKm(0),
     elapsedText: '00:00',
     myAreaText: '—',
     myCells: 0,
@@ -90,7 +91,8 @@ Page({
     showColorPicker: false,
     colorPickerScrollIntoView: '',
     colorIndex: 0,
-    colorChoices: colors.colorChoices(),
+    colorChoices: colors.colorChoices(), baseColorCount: colors.BASE_COLOR_COUNT,
+    wallet: null, walletBusy: false, walletError: '',
     latestResult: null,
     shareArea: null,
     occupiedCells: 0,
@@ -214,9 +216,10 @@ Page({
       avatarUrl: previewSimulation ? '' : (account.avatarUrl || ''),
       nickname: previewSimulation ? '预览玩家' : (account.nickname || ''),
       showAvatarOnGrid: profile.showAvatarOnGrid === true,
+      wallet: null, walletBusy: false, walletError: '',
       showColorPicker: false, colorPickerScrollIntoView: '', colorChoices: colors.colorChoices(),
       mapMarkers: [], viewCells: [], viewLines: [], viewAvatars: [],
-      distance: 0, distanceKmText: '0.00', elapsedText: '00:00',
+      distance: 0, distanceKmText: formatDistanceKm(0), elapsedText: '00:00',
       paused: false,
       locationMode: '',
       runBtnText: outsideCity ? '当前城市不可占地' : '开始占地',
@@ -449,6 +452,7 @@ Page({
   },
   onHide() {
     this.pageHidden = true;
+    this.stopRunClockTimer();
     if (!this.running) return;
     if (this.data.testMode) {
       this.pauseRun();
@@ -466,6 +470,7 @@ Page({
       this.initRun(this.data.testMode, false);
       return;
     }
+    if (this.runClockStartedAt) this.startRunClock();
     this.resumeForegroundRun();
     if (this.wasRunning && !this.summary && !this.running && !this.data.paused) {
       this.setData({ tracking: false, paused: true, runBtnText: '继续占地', statusText: '运动已暂停' });
@@ -478,6 +483,7 @@ Page({
         if (this.data.tab === 'city') this.loadCityRanks();
         if (this.data.tab === 'friend') this.loadFriendRanks();
         this.loadSeason();
+        if (this.data.tab === 'card') this.loadWallet();
       }
     }
   },
@@ -559,6 +565,7 @@ Page({
     }
     this.buildRender();
     if (this.data.tab === 'card') {
+      this.loadWallet();
       this.refreshLatestResult();
       this.loadTerritory();
     }
@@ -720,7 +727,8 @@ Page({
       this.shareArea = null;
       this.refreshLatestResult();
       this.refreshRanks();
-      this.setData(emptySeasonView());
+      this.setData({ ...emptySeasonView(), wallet: null, walletError: '' });
+      if (this.data.tab === 'card') this.loadWallet();
       if (refreshSeason) {
         this.seasonRequest = null;
         this.loadSeason();
@@ -1250,7 +1258,6 @@ Page({
     if (this.running || this.summary || this.pendingRun || this.pageHidden || this.locationSettingsOpen) return;
     this.running = true;
     this.wasRunning = true;
-    this.startRunClock();
     if (!this.data.testMode) {
       if (typeof wx.setKeepScreenOn === 'function') wx.setKeepScreenOn({ keepScreenOn: true });
       this.startCellReporter();
@@ -1286,6 +1293,10 @@ Page({
         this.setData({ locationMode });
         if (error) console.warn('background location unavailable', error.errCode || error.errno || error.errMsg);
         if (locationMode === 'foreground' && this.pageHidden) this.suspendForegroundRun();
+      },
+      onStarted: () => {
+        if (!this.running) return;
+        this.startRunClock();
       },
       onLocationError: error => {
         this.showLocationInterrupted('定位暂时中断，等待重新定位');
@@ -1338,6 +1349,9 @@ Page({
       };
       const prevCell = this.runTracking.cell;
       const prevCellSince = this.runTracking.cellSince;
+      if (Number.isFinite(pt.altitude) && pt.verticalAccuracy > 0 && pt.verticalAccuracy <= 10) {
+        point.altitude = pt.altitude;
+      }
       const sample = this.runTracking.add(point);
       const seconds = (sample.durationMs || 0) / 1000;
       if (this.elapsed + seconds > MAX_RUN_SECONDS) {
@@ -1537,7 +1551,7 @@ Page({
   },
   changeColor() {
     const previous = store.getProfile(this.data.testMode);
-    const next = ((this.data.colorIndex || 0) + 1) % colors.PALETTE.length;
+    const next = ((this.data.colorIndex || 0) + 1) % colors.BASE_COLOR_COUNT;
     this.applyPreferences({ colorIndex: next });
     this.savePreferences({ colorIndex: next }, previous);
   },
@@ -1552,9 +1566,61 @@ Page({
   closeColorPicker() {
     this.setData({ showColorPicker: false });
   },
+  async loadWallet(action, skin) {
+    if (this.data.testMode || this.data.needLogin || this.data.walletBusy) return;
+    const version = this.modeVersion;
+    this.setData({ walletBusy: true, walletError: '' });
+    try {
+      const { playerId, result } = await api.wallet(action, skin);
+      if (version !== this.modeVersion || playerId !== api.getSessionPlayerId()) return;
+      const skins = colors.colorChoices().slice(colors.BASE_COLOR_COUNT).map(item => ({
+        ...item, owned: result.owned.includes(item.index)
+      }));
+      this.setData({ wallet: { ...result, skins } });
+      return result;
+    } catch (err) {
+      if (version !== this.modeVersion) return;
+      this.setData({ walletError: err.message || '积分读取失败' });
+      if (action) toast(err.message || '操作失败，请重试');
+    } finally {
+      if (version === this.modeVersion) this.setData({ walletBusy: false });
+    }
+  },
+  refreshWallet() {
+    this.loadWallet();
+  },
+  checkIn() {
+    this.loadWallet('checkin');
+  },
+  redeemSkin(e) {
+    const version = this.modeVersion;
+    const playerId = api.getSessionPlayerId();
+    const index = Number(e.currentTarget.dataset.index);
+    const wallet = this.data.wallet;
+    const skin = wallet && wallet.skins.find(item => item.index === index);
+    if (!skin || this.data.walletBusy) return;
+    if (skin.owned) {
+      this.selectColor(e);
+      return;
+    }
+    wx.showModal({
+      title: '兑换占领皮肤',
+      content: '使用 ' + wallet.skinPrice + ' 积分兑换「' + skin.name + '」？',
+      success: async ({ confirm }) => {
+        if (!confirm || version !== this.modeVersion || playerId !== api.getSessionPlayerId()) return;
+        const result = await this.loadWallet('redeem', index);
+        if (result) toast('兑换成功，可以使用该皮肤');
+      }
+    });
+  },
   selectColor(e) {
     const index = Number(e.currentTarget.dataset.index);
     if (!Number.isInteger(index) || index < 0 || index >= colors.PALETTE.length) return;
+    if (index >= colors.BASE_COLOR_COUNT && !this.data.testMode &&
+        !(this.data.wallet && this.data.wallet.owned.includes(index))) {
+      toast('请在积分皮肤中兑换');
+      return;
+    }
     const previous = store.getProfile(this.data.testMode);
     this.setData({ colorIndex: index, showColorPicker: false });
     this.applyPreferences({ colorIndex: index });
@@ -1594,7 +1660,7 @@ Page({
       this.resetCellReporter();
       this.setData({
         tracking: false, paused: false, runBtnText: '开始占地',
-        distanceKmText: '0.00', elapsedText: '00:00',
+        distanceKmText: formatDistanceKm(0), elapsedText: '00:00',
         statusText: '同一格停留满 20 秒或移动满 30 米即可点亮'
       });
       return;
@@ -1618,7 +1684,8 @@ Page({
     try {
       store.savePendingRun(pending);
       if (this.activeRunId === pending.run.runId) await this.flushClaimedCells();
-      const { playerId, result } = await api.submitRun(pending.run, id => {
+      const points = pending.run.points.map(({ altitude, ...point }) => point);
+      const { playerId, result } = await api.submitRun({ ...pending.run, points }, id => {
         if (pending.playerId && pending.playerId !== id) throw new Error('请切回提交该战绩时使用的微信账号');
         if (version !== this.modeVersion) throw new Error('占地页面已关闭');
         if (!pending.playerId) {
@@ -1626,7 +1693,11 @@ Page({
           store.savePendingRun(pending);
         }
       });
+      const lastPoint = pending.run.points[pending.run.points.length - 1];
+      const weather = lastPoint && Date.now() - lastPoint.timestampMs < 10 * 60 * 1000
+        ? await fetchRunWeather(lastPoint) : null;
       const summary = Object.assign({}, result, {
+        weather, ascentMeters: elevationGain(pending.run.points),
         playerId, testMode: false, cityName: this.data.cityName, color: this.myColor,
         time: formatTime(new Date(result.settledAtMs)),
         stolenCells: Math.min(this.stolenCells || 0, result.newCells || 0),
@@ -1824,7 +1895,7 @@ function clampMapScale(scale) {
   return Math.max(MIN_MAP_SCALE, Math.min(20, value));
 }
 function formatDistanceKm(distanceMeters) {
-  return (Math.max(0, Number(distanceMeters) || 0) / 1000).toFixed(2);
+  return (Math.max(0, Number(distanceMeters) || 0) / 1000).toFixed(3);
 }
 function formatElapsedTime(elapsedSeconds) {
   const total = Math.max(0, Math.floor(Number(elapsedSeconds) || 0));

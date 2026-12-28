@@ -1,4 +1,5 @@
 const grid = require('./grid.js');
+const BASE_COLOR_COUNT = 22;
 const CITY_RANK_LIMIT = 10;
 const FRIEND_RANK_LIMIT = 50;
 
@@ -25,7 +26,11 @@ const PALETTE = [
   { name: '酒红', hex: '#991B1B' },
   { name: '深紫', hex: '#6D28D9' },
   { name: '炭灰', hex: '#334155' },
-  { name: '深棕', hex: '#78350F' }
+  { name: '深棕', hex: '#78350F' },
+  { name: '极光青', hex: '#00A896' },
+  { name: '午夜蓝', hex: '#253494' },
+  { name: '落日金', hex: '#D97706' },
+  { name: '霓虹紫', hex: '#C026D3' }
 ];
 
 function withAlpha(hex, alphaByte) {
@@ -37,7 +42,7 @@ function getColor(index) {
   return PALETTE[((index || 0) % PALETTE.length + PALETTE.length) % PALETTE.length];
 }
 
-function runnerColor(playerId) { return getColor(playerId).hex; }
+function runnerColor(playerId) { return getColor(playerId % BASE_COLOR_COUNT).hex; }
 
 function cityRankRows(entries, playerId, myColor, limit = CITY_RANK_LIMIT) {
   return entries.slice(0, limit).map(entry => {
@@ -72,4 +77,4 @@ function buildColorMap(myColorIndex, rivals) {
   return map;
 }
 
-module.exports = { PALETTE, CITY_RANK_LIMIT, FRIEND_RANK_LIMIT, getColor, withAlpha, buildColorMap, runnerColor, cityRankRows, rankSections, colorChoices };
+module.exports = { PALETTE, BASE_COLOR_COUNT, CITY_RANK_LIMIT, FRIEND_RANK_LIMIT, getColor, withAlpha, buildColorMap, runnerColor, cityRankRows, rankSections, colorChoices };

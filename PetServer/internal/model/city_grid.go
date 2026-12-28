@@ -3,6 +3,7 @@ package model
 const CityGridBeijing = "beijing"
 const CityGridCellArea = 10000
 const CityGridColorCount = 22
+const CityGridSkinColorCount = 26
 
 type CityGridPoint struct {
 	Latitude     float64  `json:"latitude"`

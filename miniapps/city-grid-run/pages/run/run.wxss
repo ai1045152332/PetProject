@@ -856,3 +856,15 @@
 .rank-scroll .map-area .mode-pill,
 .rank-scroll .map-area .locate-btn,
 .rank-scroll .map-area .map-summary { z-index: 1; }
+
+.points-card { padding: 22rpx; }
+.points-balance { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.points-balance text:last-child { color: var(--ui-ink); font-size: 46rpx; font-weight: 750; font-variant-numeric: tabular-nums; }
+.points-actions { display: flex; gap: 12rpx; margin: 14rpx 0; }
+.points-actions button { flex: 1; margin: 0; }
+.points-note { color: var(--ui-text); font-size: 22rpx; }
+.points-skins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12rpx; margin-top: 20rpx; }
+.points-skin { display: flex; flex-direction: column; align-items: center; gap: 8rpx; width: 100%; padding: 16rpx; margin: 0; border-radius: 18rpx; background: var(--ui-surface); font-size: 24rpx; line-height: 1.4; }
+.points-skin::after { border: 0; }
+.points-skin text:last-child { color: var(--ui-text); font-size: 21rpx; }
+.points-swatch { width: 54rpx; height: 48rpx; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }

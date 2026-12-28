@@ -37,7 +37,7 @@ function createMockRoute(origin) {
 }
 
 function startTracking(onPoint, onError, options) {
-  const { mockRoute, onMode, onLocationError, isVisible, requestBackgroundPermission } = options;
+  const { mockRoute, onMode, onStarted, onLocationError, isVisible, requestBackgroundPermission } = options;
   if (mockRoute) {
     const route = mockRoute.route || ROUTE;
     onPoint(mockRoute.position, 0);
@@ -76,6 +76,7 @@ function startTracking(onPoint, onError, options) {
     locating = true;
     const requestedAfter = lastSampleAt;
     wx.getLocation({
+      altitude: true,
       type: 'gcj02',
       isHighAccuracy: true,
       success: res => { if (isVisible() && lastSampleAt === requestedAfter) handler(res); },
@@ -115,6 +116,7 @@ function startTracking(onPoint, onError, options) {
     return stop;
   }
   wx.getLocation({
+    altitude: true,
     type: 'gcj02',
     isHighAccuracy: true,
     success: res => {
@@ -130,6 +132,7 @@ function startTracking(onPoint, onError, options) {
         }
         started = true;
         if (background) onMode('background');
+        onStarted();
         if (isVisible() && Date.now() - initialSampleAt < FALLBACK_INTERVAL_MS) handler(res);
         if (active) fallbackTimer = setInterval(sampleIfQuiet, 1000);
       };

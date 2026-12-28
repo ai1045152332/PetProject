@@ -1,10 +1,23 @@
-<import src="../../templates/season.wxml"/>
 <view class="page">
   <view class="leaderboard">
     <view class="leaderboard-title">{{cityName}}历史赛季</view>
     <view wx:if="{{loading}}" class="leaderboard-notice">正在加载结算榜</view>
     <view wx:elif="{{status}}" class="leaderboard-notice" bindtap="retry">{{status}}</view>
-    <template is="season-results" data="{{seasonPrevious}}"/>
+    <view wx:if="{{seasonPrevious}}" class="season-previous">
+      <view class="season-previous-heading">
+        <text class="season-title">第 {{seasonPrevious.number}} 赛季结算榜</text>
+        <text class="season-dates">{{seasonPrevious.starts}} 至 {{seasonPrevious.ends}}（北京时间）</text>
+      </view>
+      <view wx:if="{{seasonPrevious.ranks.length}}" class="rank-list leaderboard-list">
+        <view wx:for="{{seasonPrevious.ranks}}" wx:key="id" class="rank-row {{item.id === 'me' ? 'me' : ''}}">
+          <view class="rank-no">{{item.rank}}</view>
+          <text class="rank-name">{{item.name}}{{item.id === 'me' && item.name !== '我' ? '（我）' : ''}}</text>
+          <text wx:if="{{item.medalLabel}}" class="season-medal season-medal-{{item.medal}}">{{item.medalLabel}}</text>
+          <text class="rank-val">{{item.areaText}}</text>
+        </view>
+      </view>
+      <view wx:else class="leaderboard-notice">该赛季暂无城市战绩</view>
+    </view>
     <view wx:if="{{seasonPrevious}}" class="rank-scope">
       <button class="rank-scope-button" disabled="{{loading || seasonPrevious.number <= 1}}" data-step="-1" bindtap="changeSeason">上一季</button>
       <button class="rank-scope-button" disabled="{{loading || seasonPrevious.number >= latest}}" data-step="1" bindtap="changeSeason">下一季</button>

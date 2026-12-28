@@ -1,4 +1,3 @@
-<import src="../../templates/season.wxml"/>
 <view class="run-page {{tab === 'run' ? 'home-page' : ''}} {{tab === 'city' || tab === 'friend' ? 'rank-scroll' : ''}} {{tab === 'card' ? 'profile-page' : ''}}">
   <view class="run-viewport">
     <view class="run-content">
@@ -121,7 +120,32 @@
           </view>
 
           <view wx:elif="{{tab === 'city' || tab === 'friend'}}" class="pane leaderboard-pane">
-            <template is="season-header" data="{{seasonCurrent, seasonStatus}}"/>
+            <view wx:if="{{seasonCurrent}}" class="season-card">
+              <view class="season-card-main">
+                <view class="season-card-icon" aria-hidden="true"><image class="season-card-ranking" src="/assets/season/season-ranking.png" mode="aspectFit"></image></view>
+                <view class="season-card-copy">
+                  <view class="season-card-heading">
+                    <text class="season-card-title">第 <text class="season-card-number">{{seasonCurrent.number}}</text> 赛季</text>
+                    <text class="season-card-live">进行中</text>
+                  </view>
+                  <view class="season-card-date"><view class="season-card-dot"></view><text>截至 {{seasonCurrent.ends}}</text></view>
+                </view>
+              </view>
+              <button class="season-history-chip" bindtap="openSeasonHistory">历史赛季 ›</button>
+            </view>
+            <view wx:else class="season-card season-card-loading">
+              <view class="season-card-main">
+                <view class="season-card-icon" aria-hidden="true"><image class="season-card-ranking" src="/assets/season/season-ranking.png" mode="aspectFit"></image></view>
+                <view class="season-card-copy">
+                  <text class="season-loading-title">本赛季</text>
+                  <text class="season-loading-status" bindtap="loadSeason">{{seasonStatus || '正在读取赛季数据'}}</text>
+                </view>
+              </view>
+            </view>
+            <view wx:if="{{seasonCurrent && showSeasonRule}}" class="season-rule">
+              <text class="season-rule-tag">前三奖励</text>
+              <text class="season-rule-text">点亮格子须在截止前结算，城市榜前三获得金、银、铜牌</text>
+            </view>
             <view class="leaderboard">
               <view class="ranking-switch" aria-role="tablist" aria-label="排行榜类型">
                 <button class="ranking-switch-item {{tab === 'city' ? 'on' : ''}}" data-tab="city" bindtap="switchTab" aria-pressed="{{tab === 'city'}}">城市榜</button>

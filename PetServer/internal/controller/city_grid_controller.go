@@ -81,6 +81,10 @@ func (c *CityGridController) login(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		session.AvatarURL = cityGridAvatarURL(session.PlayerID, session.AvatarVersion)
 	}
+	if errors.Is(err, service.ErrCityGridUnauthorized) {
+		writeJSON(w, http.StatusUnauthorized, Response{Code: 401, Msg: "微信登录凭证已失效，请更新到最新版小程序后重试"})
+		return
+	}
 	writeCityGridResult(w, session, err)
 }
 

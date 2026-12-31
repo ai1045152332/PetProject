@@ -1,0 +1,81 @@
+<view class="page">
+  <view class="summary card">
+    <view class="summary-head">
+      <view class="summary-color" style="background:{{myColorSoft}};border-color:{{myColor}}">
+        <view class="summary-color-dot" style="background:{{myColor}}"></view>
+      </view>
+      <view class="summary-head-text">
+        <text class="summary-name">我的地盘</text>
+        <text class="summary-color-name">专属色 {{myColorName}}</text>
+      </view>
+    </view>
+    <view class="summary-stats">
+      <view class="stat">
+        <text class="stat-value">{{totalCells}}</text>
+        <text class="stat-label">占领格数</text>
+      </view>
+      <view class="stat-divider"></view>
+      <view class="stat">
+        <text class="stat-value">{{totalAreaText}}</text>
+        <text class="stat-label">总占地面积</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="state card">
+    <view class="spinner"></view>
+    <text class="state-title">正在统计你的格子</text>
+  </view>
+
+  <view wx:elif="{{error}}" class="state card">
+    <text class="state-title">{{error}}</text>
+    <button class="btn btn-ghost state-action" bindtap="retry">重新加载</button>
+  </view>
+
+  <view wx:elif="{{empty}}" class="state card">
+    <view class="state-emoji">🏃</view>
+    <text class="state-title">还没有占领任何格子</text>
+    <text class="state-sub">出门跑一跑，把路过的格子变成你的地盘</text>
+    <button class="btn btn-primary state-action" bindtap="goRun">去占地</button>
+  </view>
+
+  <view wx:else class="city-list">
+    <view wx:for="{{cities}}" wx:for-item="city" wx:key="city" class="city card">
+      <view class="city-head">
+        <view class="city-head-text">
+          <text class="city-name">{{city.name}}</text>
+          <text class="city-meta">{{city.cells}} 格 · {{city.areaText}}</text>
+        </view>
+        <text class="city-count">{{city.clusters.length}} 片领地</text>
+      </view>
+
+      <view wx:for="{{city.clusters}}" wx:for-item="cluster" wx:key="id" class="cluster">
+        <view class="cluster-map">
+          <view class="cluster-canvas" style="width:{{cluster.width}}px;height:{{cluster.height}}px">
+            <view
+              wx:for="{{cluster.hexes}}"
+              wx:for-item="hex"
+              wx:key="id"
+              class="hex"
+              style="left:{{hex.left}}px;top:{{hex.top}}px;width:{{hex.width}}px;height:{{hex.height}}px;background:{{myColorSoft}};border-color:{{myColor}}"
+            ></view>
+          </view>
+          <view wx:if="{{cluster.schematic}}" class="cluster-badge">示意</view>
+        </view>
+        <view class="cluster-info">
+          <view class="cluster-stats">
+            <text class="cluster-cells">{{cluster.cells}} 格</text>
+            <text class="cluster-area">{{cluster.areaText}}</text>
+          </view>
+          <button
+            class="cluster-action"
+            data-city="{{city.city}}"
+            data-row="{{cluster.focus.row}}"
+            data-col="{{cluster.focus.col}}"
+            bindtap="viewOnMap"
+          >地图查看</button>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

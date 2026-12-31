@@ -15,6 +15,7 @@ const STARTUP_SPEED_GRACE_SAMPLES = 3;
 
 class RunTracking {
   constructor() {
+    this.startCellClaimed = false;
     this.reset();
   }
 
@@ -47,11 +48,14 @@ class RunTracking {
       this.cellSince = point.timestampMs;
       this.cellAnchor = point;
       this.cellDistance = 0;
+      const initialClaim = !this.startCellClaimed;
+      if (initialClaim) this.startCellClaimed = true;
       return {
         movingMs: 0,
-        remainingMs: DWELL_MS,
-        remainingMeters: CELL_CLAIM_DISTANCE_METERS,
-        claimed: false
+        remainingMs: initialClaim ? 0 : DWELL_MS,
+        remainingMeters: initialClaim ? 0 : CELL_CLAIM_DISTANCE_METERS,
+        claimed: initialClaim,
+        initialClaim
       };
     }
 

@@ -51,7 +51,7 @@
 
       <view wx:for="{{city.clusters}}" wx:for-item="cluster" wx:key="id" class="cluster">
         <view class="cluster-map">
-          <view class="cluster-canvas" style="width:{{cluster.width}}px;height:{{cluster.height}}px">
+          <view wx:if="{{cluster.hexes.length}}" class="cluster-canvas" style="width:{{cluster.width}}px;height:{{cluster.height}}px">
             <view
               wx:for="{{cluster.hexes}}"
               wx:for-item="hex"
@@ -60,6 +60,7 @@
               style="left:{{hex.left}}px;top:{{hex.top}}px;width:{{hex.width}}px;height:{{hex.height}}px;background:{{myColorSoft}};border-color:{{myColor}}"
             ></view>
           </view>
+          <view wx:else class="cluster-placeholder">领地</view>
           <view wx:if="{{cluster.schematic}}" class="cluster-badge">示意</view>
         </view>
         <view class="cluster-info">

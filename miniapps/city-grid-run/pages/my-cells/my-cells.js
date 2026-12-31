@@ -4,6 +4,7 @@ const grid = require('../../utils/grid.js');
 const store = require('../../utils/store.js');
 
 const MAX_DRAW_CELLS = 240;
+const MAX_PAGE_DRAW_CELLS = 360;
 const HEX_WIDTH = 22;
 const HEX_HEIGHT = 25;
 const HEX_ROW_STEP = 19;
@@ -58,8 +59,8 @@ function clusterCells(coordinates) {
 }
 
 // 聚类缩略图：绝对定位的小六边形，超出上限时只画代表格并标记“示意”。
-function buildThumbnail(members) {
-  const drawn = members.slice(0, MAX_DRAW_CELLS);
+function buildThumbnail(members, maxDraw = MAX_DRAW_CELLS) {
+  const drawn = members.slice(0, Math.max(0, maxDraw));
   const schematic = members.length > drawn.length;
   let minRow = Infinity;
   let minCol = Infinity;
@@ -71,7 +72,7 @@ function buildThumbnail(members) {
     if (cell.col < minCol) minCol = cell.col;
     if (cell.col > maxCol) maxCol = cell.col;
   });
-  if (!drawn.length) return { hexes: [], width: 0, height: 0, schematic: false };
+  if (!drawn.length) return { hexes: [], width: 0, height: 0, schematic };
   const rawWidth = (maxCol - minCol + 1) * HEX_WIDTH + HEX_HALF;
   const rawHeight = (maxRow - minRow + 1) * HEX_ROW_STEP + HEX_HEIGHT - HEX_ROW_STEP;
   const scale = Math.min(1, MAX_THUMB_WIDTH / rawWidth, MAX_THUMB_HEIGHT / rawHeight);
@@ -111,9 +112,11 @@ function focusCell(members) {
   return { row: best.row, col: best.col };
 }
 
-function buildClusters(coordinates, cityCode) {
+function buildClusters(coordinates, cityCode, previewBudget) {
   return clusterCells(coordinates).map((members, index) => {
-    const thumbnail = buildThumbnail(members);
+    const drawLimit = Math.min(MAX_DRAW_CELLS, previewBudget.remaining);
+    const thumbnail = buildThumbnail(members, drawLimit);
+    previewBudget.remaining -= thumbnail.hexes.length;
     const area = members.length * grid.CELL_AREA_M2;
     const focus = focusCell(members);
     return {
@@ -132,9 +135,10 @@ function buildClusters(coordinates, cityCode) {
 
 function normalizeCities(payload) {
   const list = Array.isArray(payload && payload.cities) ? payload.cities : [];
+  const previewBudget = { remaining: MAX_PAGE_DRAW_CELLS };
   return list.map((item, index) => {
     const cityCode = String((item && item.city) || '');
-    const clusters = buildClusters(item && item.coordinates, cityCode || ('city-' + index));
+    const clusters = buildClusters(item && item.coordinates, cityCode || ('city-' + index), previewBudget);
     const cells = Number.isFinite(item && item.cells) ? item.cells : clusters.reduce((sum, c) => sum + c.cells, 0);
     const area = Number.isFinite(item && item.area) ? item.area : cells * grid.CELL_AREA_M2;
     return {

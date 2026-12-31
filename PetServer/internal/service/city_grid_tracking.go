@@ -22,20 +22,25 @@ const (
 )
 
 type cityGridTracking struct {
-	city           string
-	speedSamples   []model.CityGridPoint
-	validSamples   int
-	distanceAnchor model.CityGridPoint
-	cell           model.CityGridCoordinate
-	cellSince      int64
-	qualifiedAt    int64
-	cellAnchor     model.CityGridPoint
-	cellDistance   float64
+	city              string
+	speedSamples      []model.CityGridPoint
+	validSamples      int
+	distanceAnchor    model.CityGridPoint
+	cell              model.CityGridCoordinate
+	cellSince         int64
+	qualifiedAt       int64
+	cellAnchor        model.CityGridPoint
+	cellDistance      float64
+	startCellClaimed  bool
+	allowInitialClaim bool
 }
 
 func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64, *model.CityGridCoordinate) {
 	if point.Accuracy == nil || !(*point.Accuracy > 0 && *point.Accuracy <= cityGridMaxAccuracyMeters) {
-		*t = cityGridTracking{city: t.city}
+		*t = cityGridTracking{
+			city: t.city, startCellClaimed: t.startCellClaimed,
+			allowInitialClaim: t.allowInitialClaim,
+		}
 		return 0, 0, 0, nil
 	}
 
@@ -50,6 +55,11 @@ func (t *cityGridTracking) add(point model.CityGridPoint) (float64, int64, int64
 		t.distanceAnchor = point
 		t.cell, t.cellSince = cell, point.TimestampMS
 		t.cellAnchor, t.cellDistance, t.qualifiedAt = point, 0, 0
+		if t.allowInitialClaim && !t.startCellClaimed {
+			t.startCellClaimed = true
+			t.qualifiedAt = point.TimestampMS
+			return 0, 0, 0, &cell
+		}
 		return 0, 0, 0, nil
 	}
 

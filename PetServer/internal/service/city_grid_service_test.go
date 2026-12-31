@@ -43,6 +43,15 @@ func TestCityGridHexCellsContainTheirCoordinates(t *testing.T) {
 	}
 }
 
+func TestCityGridNearbyAcceptsCellCentersAtCityBoundary(t *testing.T) {
+	if !cityGridNearbyInCity(model.CityGridBeijing, 39.399551, 116.5) {
+		t.Fatal("boundary cell center should be accepted for nearby loading")
+	}
+	if cityGridNearbyInCity(model.CityGridBeijing, 39.38, 116.5) {
+		t.Fatal("distant position outside the city should be rejected")
+	}
+}
+
 func cityGridTestHexCenter(city string, row, col int) (latitude, longitude float64) {
 	originLatitude, originLongitude, referenceLatitude := cityGridGridParams(city)
 	radius := math.Sqrt(2 * float64(model.CityGridCellArea) / (3 * math.Sqrt(3)))

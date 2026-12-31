@@ -34,6 +34,12 @@ func TestCityGridSettleRunDwell(t *testing.T) {
 		points    []model.CityGridPoint
 		wantCells int
 	}{
+		{"single_first_point", []model.CityGridPoint{
+			point(0, 20, &accurate),
+		}, 1},
+		{"first_point_bad_accuracy", []model.CityGridPoint{
+			point(0, 20, &inaccurate), point(1, 20, &accurate),
+		}, 1},
 		{"stationary", []model.CityGridPoint{
 			point(0, 20, &accurate), point(5, 20, &accurate), point(10, 20, &accurate),
 			point(15, 20, &accurate), point(20, 20, &accurate),
@@ -49,27 +55,27 @@ func TestCityGridSettleRunDwell(t *testing.T) {
 		{"less_than_20_seconds_and_30m", []model.CityGridPoint{
 			point(0, 10, &accurate), point(5, 15, &accurate), point(10, 20, &accurate),
 			point(15, 25, &accurate), point(19, 30, &accurate),
-		}, 0},
+		}, 1},
 		{"speed_reset", []model.CityGridPoint{
 			point(0, 10, &accurate), point(5, 20, &accurate), point(10, 65, &accurate),
 			point(15, 70, &accurate), point(20, 75, &accurate), point(25, 80, &accurate),
-		}, 0},
+		}, 1},
 		{"tunnel_gap", []model.CityGridPoint{
 			point(0, 10, &accurate), point(5, 20, &accurate), point(16, 30, &accurate),
 			point(21, 35, &accurate), point(26, 40, &accurate),
-		}, 0},
+		}, 1},
 		{"poor_accuracy", []model.CityGridPoint{
 			point(0, 10, &accurate), point(5, 20, &accurate), point(10, 25, &inaccurate),
 			point(15, 30, &accurate), point(20, 35, &accurate), point(25, 40, &accurate),
-		}, 0},
+		}, 1},
 		{"paused", []model.CityGridPoint{
 			point(0, 10, &accurate), point(5, 18, &accurate), point(10, 25, &accurate),
 			paused, point(18, 32, &accurate), point(23, 39, &accurate), point(28, 46, &accurate),
-		}, 0},
+		}, 1},
 		{"left_and_returned", []model.CityGridPoint{
 			point(0, 45, &accurate), point(5, 55, &accurate), point(10, 65, &accurate),
 			point(15, 55, &accurate), point(20, 45, &accurate), point(25, 35, &accurate),
-		}, 0},
+		}, 1},
 		{"legacy_does_not_claim", []model.CityGridPoint{
 			point(0, 10, nil), point(5, 20, nil), point(10, 30, nil),
 			point(15, 40, nil), point(20, 50, nil),
@@ -106,9 +112,11 @@ func TestCityGridTrackingRebasesInitialLocationJump(t *testing.T) {
 			Latitude: latitude, Longitude: longitude, TimestampMS: timestampMS, Accuracy: &accuracy,
 		}
 	}
-	tracking := cityGridTracking{city: model.CityGridBeijing}
-	if _, _, _, qualified := tracking.add(point(firstLat, firstLng, 0)); qualified != nil {
-		t.Fatalf("first sample unexpectedly qualified: %+v", qualified)
+	tracking := cityGridTracking{city: model.CityGridBeijing, allowInitialClaim: true}
+	_, _, _, firstClaim := tracking.add(point(firstLat, firstLng, 0))
+	expectedFirst := cityGridCellOfCity(model.CityGridBeijing, firstLat, firstLng)
+	if firstClaim == nil || *firstClaim != expectedFirst {
+		t.Fatalf("first sample claim = %+v, want %+v", firstClaim, expectedFirst)
 	}
 	if _, _, _, qualified := tracking.add(point(secondLat, secondLng, 1000)); qualified != nil {
 		t.Fatalf("startup jump unexpectedly qualified: %+v", qualified)

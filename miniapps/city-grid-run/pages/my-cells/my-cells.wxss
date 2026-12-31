@@ -198,6 +198,20 @@
   padding: 2rpx 10rpx;
 }
 
+.cluster-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 132rpx;
+  height: 92rpx;
+  border: 1rpx dashed var(--ui-line);
+  border-radius: 22rpx;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
 .cluster-info {
   flex: 1;
   display: flex;

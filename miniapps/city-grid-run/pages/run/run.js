@@ -334,6 +334,9 @@ Page({
       friendRankStatus: '',
       friendNotice: '',
       territoryStatus: '',
+      wallet: null,
+      walletBusy: false,
+      walletError: '',
       ...emptySeasonView()
     });
   },
@@ -411,6 +414,7 @@ Page({
         statusText: inside ? '准备出发' : '当前位置不在' + selected.name + '，可查看榜单'
       } : {})
     });
+    this.refreshLatestResult();
     this.buildRender();
     toast('已定位到我的格子');
     return true;
@@ -451,7 +455,7 @@ Page({
       const inside = grid.inCity(pos);
       const outsideCity = !inside;
       if (!this.keepCityCenter && inside) this.center = pos;
-      if (!inside) this.center = { latitude: selected.lat, longitude: selected.lng };
+      if (!inside && !this.focusCell) this.center = { latitude: selected.lat, longitude: selected.lng };
       if (!this.runPoints.length) this.runPosition = inside ? pos : null;
       if (notify && inside) this.scale = Math.max(clampMapScale(this.scale), LOCATE_MAP_SCALE);
       const mapCenter = this.center;
@@ -785,7 +789,8 @@ Page({
     }
   },
   async loadNearbyCells(force = false) {
-    if (this.data.testMode || this.data.needLogin || !grid.inCity(this.center)) return;
+    const focusingMine = !!(this.focusCell && this.focusCell.city === grid.getCity().code);
+    if (this.data.testMode || this.data.needLogin || (!grid.inCity(this.center) && !focusingMine)) return;
     const position = this.center;
     const range = grid.visibleRange(position, this.scale);
     const radius = Math.max(10, Math.min(24, range.radius + 2));
@@ -1359,7 +1364,7 @@ Page({
     if (this.running) this.stopTracking = stopTracking;
     else stopTracking();
   },
-  claimHere(pt, dwellStartIdx) {
+  claimHere(pt, dwellStartIdx, queueReport = true) {
     const cell = grid.cellOf(pt.latitude, pt.longitude);
     const key = grid.cellKey(cell.row, cell.col);
     if (!this.data.testMode && this.serverCells[key] === 'me') return false;
@@ -1368,7 +1373,7 @@ Page({
     if (previousOwner && previousOwner !== 'me') this.stolenCells = (this.stolenCells || 0) + 1;
     if (!this.runClaimedKeys) this.runClaimedKeys = {};
     this.runClaimedKeys[key] = true;
-    if (!this.data.testMode) this.queueCellReport(cell, dwellStartIdx);
+    if (!this.data.testMode && queueReport) this.queueCellReport(cell, dwellStartIdx);
     return true;
   },
   onPoint(pt, simulatedSeconds) {
@@ -1411,6 +1416,7 @@ Page({
         this.endRun();
         return;
       }
+      if (sample.initialClaim) point.segmentStart = true;
       this.runPoints.push(point);
       this.liveElevation.add(sample.blocked ? {} : point);
       if (this.runPoints.length === 1 && !this.pageHidden) {
@@ -1429,10 +1435,18 @@ Page({
         statusText = sample.blocked;
         this.resetClaimProgress();
       } else {
-        if (sample.claimed) {
+        const pointCell = grid.cellOf(pt.latitude, pt.longitude);
+        const pointKey = grid.cellKey(pointCell.row, pointCell.col);
+        const alreadyClaimed = !!(this.runClaimedKeys && this.runClaimedKeys[pointKey]);
+        if (alreadyClaimed) {
+          if (sample.claimed && !testMode) this.queueCellReport(pointCell, this.currentCellStartIdx);
+          statusText = '当前格子已点亮';
+          this.resetClaimProgress();
+        } else if (sample.claimed) {
           this.completedDwell = true;
-          if (this.claimHere(pt, this.currentCellStartIdx)) this.newCells++;
-          statusText = testMode ? '当前格子已点亮' : '当前格已达标，结算时核算赛季积分';
+          if (this.claimHere(pt, this.currentCellStartIdx, !sample.initialClaim)) this.newCells++;
+          statusText = sample.initialClaim ? '第一个格子已点亮' :
+            (testMode ? '当前格子已点亮' : '当前格已达标，结算时核算赛季积分');
           this.resetClaimProgress();
         } else {
           statusText = '当前格还需 ' + Math.ceil(sample.remainingMs / 1000) + ' 秒或 ' + sample.remainingMeters + ' 米';
@@ -1600,7 +1614,7 @@ Page({
       }, 350);
       return;
     }
-    this.center = this.runPosition || this.center;
+    if (!this.focusCell) this.center = this.runPosition || this.center;
     this.setData({
       showNativeMap: false,
       mapLoadFailed: true,

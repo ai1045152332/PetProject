@@ -376,7 +376,47 @@ Page({
       this.loadSeason();
     }
   },
+  applyPendingMyCellsFocus() {
+    const focus = app && app.globalData && app.globalData.myCellsFocus;
+    if (!focus) return false;
+    app.globalData.myCellsFocus = null;
+    if (this.data.testMode || this.data.needLogin || this.running || this.data.paused ||
+      this.pendingRun || this.summary || this.uploading) return false;
+    const selected = cities.findCity(focus.city);
+    const row = Number(focus.row);
+    const col = Number(focus.col);
+    if (!selected || !Number.isInteger(row) || !Number.isInteger(col)) return false;
+    if (grid.getCity().code !== selected.code) this.applyCitySelection(selected);
+    this.focusCell = { city: selected.code, row, col };
+    this.keepCityCenter = true;
+    this.center = grid.cellCenter(row, col);
+    this.scale = Math.max(clampMapScale(this.scale), LOCATE_MAP_SCALE);
+    this.lastCellsRequest = null;
+    this.serverCells = {};
+    this.serverPlayers = {};
+    const hasPosition = !!this.lastRealPosition;
+    const inside = hasPosition && grid.inCity(this.lastRealPosition);
+    const outsideCity = hasPosition && !inside;
+    this.runPosition = inside ? this.lastRealPosition : null;
+    const updateMainStatus = !this.wasRunning && !this.pendingRun && !this.summary;
+    this.setData({
+      tab: 'run',
+      cityName: selected.name,
+      currentInCity: inside,
+      outsideCity,
+      positionKnown: inside,
+      mapStatus: '',
+      ...(updateMainStatus ? {
+        runBtnText: inside ? '开始占地' : '当前城市不可占地',
+        statusText: inside ? '准备出发' : '当前位置不在' + selected.name + '，可查看榜单'
+      } : {})
+    });
+    this.buildRender();
+    toast('已定位到我的格子');
+    return true;
+  },
   locateMe() {
+    this.focusCell = null;
     this.keepCityCenter = false;
     this.locateCurrent(true);
   },
@@ -474,6 +514,7 @@ Page({
       this.initRun(this.data.testMode, false);
       return;
     }
+    this.applyPendingMyCellsFocus();
     if (this.runClockStartedAt) this.startRunClock();
     this.resumeForegroundRun();
     if (this.wasRunning && !this.summary && !this.running && !this.data.paused) {
@@ -799,6 +840,13 @@ Page({
     }));
     const colorMap = colors.buildColorMap(profile.colorIndex || 0, rivals);
     const renderCells = Object.assign({}, cells);
+    if (this.focusCell && this.focusCell.city === grid.getCity().code) {
+      renderCells[grid.cellKey(this.focusCell.row, this.focusCell.col)] = 'focus';
+      colorMap.focus = {
+        fill: colors.withAlpha(this.myColor, 0x52),
+        stroke: this.myColor
+      };
+    }
     if (position && (this.data.testMode || grid.inCity(position))) {
       const current = grid.cellOf(position.latitude, position.longitude);
       const currentKey = grid.cellKey(current.row, current.col);
@@ -1523,6 +1571,7 @@ Page({
   },
   onRegionChange(e) {
     if (e.type === 'end' && e.causedBy !== 'update' && e.detail && e.detail.centerLocation) {
+      this.focusCell = null;
       this.center = e.detail.centerLocation;
       this.scale = clampMapScale(e.detail.scale || this.scale);
       this.buildRender();
@@ -1776,6 +1825,9 @@ Page({
       return;
     }
     toast('完成一次占地后可查看详细战绩');
+  },
+  openMyCells() {
+    wx.navigateTo({ url: '/pages/my-cells/my-cells' });
   },
   showFeatureComingSoon() {
     toast('功能开发中');

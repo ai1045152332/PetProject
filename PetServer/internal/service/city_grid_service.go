@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -268,6 +269,40 @@ func (s *CityGridService) CountTerritory(ctx context.Context, city string, playe
 		return 0, ErrCityGridInvalid
 	}
 	return s.store.CountTerritory(ctx, city, playerID)
+}
+
+// MyCells lists the cells the player still owns, grouped by city.
+func (s *CityGridService) MyCells(ctx context.Context, playerID int64) (model.CityGridMyCells, error) {
+	result := model.CityGridMyCells{Cities: []model.CityGridMyCellsCity{}}
+	owned, err := s.store.OwnedCells(ctx, playerID)
+	if err != nil {
+		return result, err
+	}
+	index := make(map[string]int)
+	for _, cell := range owned {
+		position, ok := index[cell.City]
+		if !ok {
+			result.Cities = append(result.Cities, model.CityGridMyCellsCity{
+				City: cell.City, Name: CityGridCityName(cell.City),
+				Coordinates: []model.CityGridCoordinate{},
+			})
+			position = len(result.Cities) - 1
+			index[cell.City] = position
+		}
+		city := &result.Cities[position]
+		city.Coordinates = append(city.Coordinates, cell.CityGridCoordinate)
+		city.Cells++
+		city.Area = city.Cells * model.CityGridCellArea
+		result.TotalCells++
+	}
+	result.Area = result.TotalCells * model.CityGridCellArea
+	sort.SliceStable(result.Cities, func(i, j int) bool {
+		if result.Cities[i].Cells != result.Cities[j].Cells {
+			return result.Cities[i].Cells > result.Cities[j].Cells
+		}
+		return result.Cities[i].City < result.Cities[j].City
+	})
+	return result, nil
 }
 
 func (s *CityGridService) SaveProfile(ctx context.Context, playerID int64, nickname string, avatar []byte) (int64, error) {

@@ -240,9 +240,9 @@
               <view wx:if="{{territoryStatus}}" class="hint" bindtap="loadTerritory">{{territoryStatus}}</view>
             </view>
             <view class="profile-section profile-menu">
-              <view class="profile-menu-row" bindtap="showFeatureComingSoon" aria-role="button" aria-label="我的足迹">
+              <view wx:if="{{!testMode}}" class="profile-menu-row" bindtap="openMyCells" aria-role="button" aria-label="查看我占领的格子">
                 <view class="profile-menu-icon-wrap" style="background:{{myColorSoft}}"><image class="profile-menu-icon" src="/assets/nav/tab-land.png" mode="aspectFit" aria-hidden="true"></image></view>
-                <text class="profile-menu-label">我的足迹</text>
+                <text class="profile-menu-label">我的格子</text>
                 <view class="profile-chevron" aria-hidden="true"></view>
               </view>
               <view class="profile-menu-row" bindtap="showFeatureComingSoon" aria-role="button" aria-label="成就">

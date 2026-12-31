@@ -236,6 +236,7 @@ function buildGridLines(cells, range, scale, colorMap) {
       const sameOwner = neighborOwner === cell.owner;
       const hasMine = cell.owner === 'me' || neighborOwner === 'me';
       const hasCurrent = cell.owner === 'current' || neighborOwner === 'current';
+      const hasFocus = cell.owner === 'focus' || neighborOwner === 'focus';
       let color, width, dottedLine, group;
       if (sameOwner) {
         if (scale < 15) return;
@@ -243,6 +244,11 @@ function buildGridLines(cells, range, scale, colorMap) {
         width = 1;
         dottedLine = false;
         group = 'internal:' + cell.owner;
+      } else if (hasFocus) {
+        color = colorMap.focus.stroke;
+        width = 4;
+        dottedLine = false;
+        group = 'boundary:focus';
       } else if (hasMine) {
         color = colorMap.me.stroke;
         width = 4;
@@ -269,7 +275,7 @@ function buildGridLines(cells, range, scale, colorMap) {
         color,
         width,
         dottedLine,
-        zIndex: hasMine ? 3 : 2,
+        zIndex: hasMine || hasFocus ? 3 : 2,
         group: group + ':' + color + ':' + width
       });
     });

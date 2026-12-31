@@ -95,3 +95,25 @@ type CityGridSession struct {
 	AvatarURL     string `json:"avatarUrl,omitempty"`
 	AvatarVersion int64  `json:"-"`
 }
+
+// CityGridOwnedCell is one cell still owned by the player.
+type CityGridOwnedCell struct {
+	City string `json:"city"`
+	CityGridCoordinate
+}
+
+// CityGridMyCellsCity groups the owned cells of a single city.
+type CityGridMyCellsCity struct {
+	City        string               `json:"city"`
+	Name        string               `json:"name"`
+	Cells       int                  `json:"cells"`
+	Area        int                  `json:"area"`
+	Coordinates []CityGridCoordinate `json:"coordinates"`
+}
+
+// CityGridMyCells lists every cell the current player still owns.
+type CityGridMyCells struct {
+	TotalCells int                   `json:"totalCells"`
+	Area       int                   `json:"area"`
+	Cities     []CityGridMyCellsCity `json:"cities"`
+}

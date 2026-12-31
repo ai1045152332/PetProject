@@ -388,6 +388,26 @@ func (s *CityGridStore) CountTerritory(ctx context.Context, city string, playerI
 	return cells, err
 }
 
+// OwnedCells returns every cell the player still owns, ordered by city, row and col.
+// The query relies on the cgr_cells_player index for the player_id lookup.
+func (s *CityGridStore) OwnedCells(ctx context.Context, playerID int64) ([]model.CityGridOwnedCell, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT city, row, col FROM cgr_cells
+		WHERE player_id = ? ORDER BY city, row, col`, playerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cells := make([]model.CityGridOwnedCell, 0)
+	for rows.Next() {
+		var cell model.CityGridOwnedCell
+		if err := rows.Scan(&cell.City, &cell.Row, &cell.Col); err != nil {
+			return nil, err
+		}
+		cells = append(cells, cell)
+	}
+	return cells, rows.Err()
+}
+
 func (s *CityGridStore) CreateInvite(ctx context.Context, inviterID int64, tokenHash []byte, nowMS, expiresMS int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

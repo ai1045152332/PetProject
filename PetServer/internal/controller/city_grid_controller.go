@@ -41,6 +41,7 @@ func (c *CityGridController) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/leaderboard", c.handle(c.leaderboard))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/season", c.handle(c.season))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/territory", c.handle(c.territory))
+	mux.HandleFunc("GET "+cityGridAPIPrefix+"/my-cells", c.handle(c.myCells))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/profile", c.handle(c.profile))
 	mux.HandleFunc("GET "+cityGridAPIPrefix+"/wallet", c.handle(c.wallet))
 	mux.HandleFunc("POST "+cityGridAPIPrefix+"/wallet", c.handle(c.wallet))
@@ -264,6 +265,15 @@ func (c *CityGridController) territory(w http.ResponseWriter, r *http.Request) {
 	city := r.URL.Query().Get("city")
 	cells, err := c.svc.CountTerritory(r.Context(), city, playerID)
 	writeCityGridResult(w, map[string]int{"totalCells": cells, "area": cells * model.CityGridCellArea}, err)
+}
+
+func (c *CityGridController) myCells(w http.ResponseWriter, r *http.Request) {
+	playerID, ok := c.player(w, r)
+	if !ok {
+		return
+	}
+	cells, err := c.svc.MyCells(r.Context(), playerID)
+	writeCityGridResult(w, cells, err)
 }
 
 func (c *CityGridController) profile(w http.ResponseWriter, r *http.Request) {
